@@ -7,9 +7,9 @@
 | 항목 | 값 |
 | --- | --- |
 | 마일스톤 | M13 사용성과 ClutchLink 전환 (게임 전용 첫 단계) |
-| 단계 | 설계 1판 (`docs/loop/M13-design.md`), Codex 설계 검토 1라운드. 기준 문서: `docs/loop/next-plan.md` 5절 M13 + 설치 프로그램(Inno Setup, 사용자 결정) |
+| 단계 | 설계 3판 (`docs/loop/M13-design.md`, 검토 2라운드 뒤 Claude 판정 수용). 구현 시작: R1 이름 확인부터 |
 | 브랜치 | `loop/m13-usability` (`main` `4d59221` = M12 병합 위) |
-| 설계 검토 라운드 | 0 / 2 |
+| 설계 검토 라운드 | 2 / 2 (1라운드 `d5bb3df` REVISE 높음 4·중간 6 → 2판, 2라운드 `dede451` REVISE 높음 3·중간 2·낮음 1 → Claude 판정 수용, 3판) |
 | diff 리뷰 라운드 | 0 / 3 |
 | 누적 실패 | 0 / 8 |
 | PR | 없음 (G4 승인 뒤 마감 스크립트가 만든다) |
