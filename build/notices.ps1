@@ -6,9 +6,9 @@
   출발점은 단일 파일 묶음에 실제로 들어가는 파일 목록(앱 csproj의 WriteBundleInputs가 publish 때 쓰는 bundle-inputs.tsv)이다.
   파일마다 출처를 정한다:
     - NuGet 패키지 캐시 아래 파일 → 그 패키지 (id, 버전)
-    - 묶음의 실행 파일(NetPulse.exe = 단일 파일 호스트) → .NET 런타임 팩
+    - 묶음의 실행 파일(ClutchLink.exe = 단일 파일 호스트) → .NET 런타임 팩
     - 글꼴 → Pretendard (assets/fonts/OFL-Pretendard.txt)
-    - 앱 자체 파일(NetPulse 어셈블리·설정·리소스·데모 시나리오) → NetPulse (LICENSE, 고지 목록에는 넣지 않음)
+    - 앱 자체 파일(ClutchLink·NetPulse.* 어셈블리·설정·리소스·데모 시나리오) → ClutchLink (LICENSE, 고지 목록에는 넣지 않음)
   출처를 못 정한 파일, 원문이 없는 출처가 하나라도 있으면 실패한다 (조용히 건너뛰지 않는다).
   패키지에 원문이 없으면 build/notices/<패키지 id>.txt (사람이 확인해 커밋한 원문)를 쓴다.
   출처마다 라이선스 원문(LICENSE* 또는 build/notices 원문)이 반드시 있어야 한다: NOTICE·THIRD-PARTY-NOTICES만 있는 출처는 실패한다 (G4 M10 1라운드 a2).
@@ -44,8 +44,8 @@ $nugetRoot = (Norm ([IO.Path]::GetFullPath($nugetRoot))).TrimEnd('/') + '/'
 $repoRoot = (Norm $root).TrimEnd('/') + '/'
 
 # 앱 자체 파일 (묶음 안 상대 경로, 대소문자 무시)
-$ownPatterns = @('^NetPulse(\.(Core|Design|Platform))?\.dll$', '^NetPulse\.(deps|runtimeconfig)\.json$', '^NetPulse\.pri$', '^App\.xaml$', '^app\.manifest$',
-    '^Assets/NetPulse\.ico$', '^demo/scenarios/[A-Za-z0-9-]+\.json$')
+$ownPatterns = @('^(ClutchLink|NetPulse\.(Core|Design|Platform))\.dll$', '^ClutchLink\.(deps|runtimeconfig)\.json$', '^ClutchLink\.pri$', '^App\.xaml$', '^app\.manifest$',
+    '^Assets/ClutchLink\.ico$', '^demo/scenarios/[A-Za-z0-9-]+\.json$')
 
 $components = [ordered]@{}   # 키 → @{ Name; Version; License; Texts = list of @{ File; Text } }
 $unmapped = New-Object System.Collections.Generic.List[string]
@@ -62,7 +62,7 @@ foreach ($line in Get-Content $BundleList -Encoding UTF8) {
         $packages["$($parts[0].ToLowerInvariant())/$($parts[1])"] = $true
         continue
     }
-    if ($rel -ieq 'NetPulse.exe') { $hasHost = $true; continue }
+    if ($rel -ieq 'ClutchLink.exe') { $hasHost = $true; continue }
     if ($rel -match '^Fonts/(Pretendard-[A-Za-z]+\.otf|OFL-Pretendard\.txt)$') { $hasFont = $true; continue }
     $own = $false
     foreach ($pat in $ownPatterns) { if ($rel -imatch $pat) { $own = $true; break } }
@@ -141,8 +141,8 @@ if ($hasFont) {
 
 # ---- 글 만들기 (결정적: 이름 순, LF, 같은 원문은 한 번만) ----
 $sb = New-Object System.Text.StringBuilder
-[void]$sb.Append("NetPulse 제3자 고지 (THIRD-PARTY NOTICES)`n`n")
-[void]$sb.Append("NetPulse 자체는 MIT 라이선스입니다(LICENSE). 이 배포 파일에는 아래 구성요소가 들어 있고, 각 구성요소에는 그 원문의 조건이 적용됩니다.`n")
+[void]$sb.Append("ClutchLink 제3자 고지 (THIRD-PARTY NOTICES)`n`n")
+[void]$sb.Append("ClutchLink 자체는 MIT 라이선스입니다(LICENSE). 이 배포 파일에는 아래 구성요소가 들어 있고, 각 구성요소에는 그 원문의 조건이 적용됩니다.`n")
 [void]$sb.Append("이 파일은 build/notices.ps1이 단일 파일 묶음 목록에서 만듭니다.`n`n")
 $ordered = @($components.Values | Sort-Object { $_.Name })
 foreach ($c in $ordered) { [void]$sb.Append("- $($c.Name) $($c.Version) — $($c.License)`n") }

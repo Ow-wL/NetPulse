@@ -337,7 +337,7 @@ public static class QuickDiagnosis
     public static string CopyText(DiagnosisResult r)
     {
         var sb = new StringBuilder();
-        sb.Append("NetPulse 빠른 진단 ").AppendLine(r.StartedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        sb.Append(Product.Name + " 빠른 진단 ").AppendLine(r.StartedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         foreach (var c in r.Checks)
         {
             sb.Append("- ").Append(CheckName(c.Id)).Append(": ").Append(JudgmentName(c.Judgment));

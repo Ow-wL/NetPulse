@@ -67,7 +67,7 @@ public sealed class SingleInstance : IDisposable
         SingleInstance? me = null;
         var thread = new Thread(() =>
         {
-            using var mutex = new Mutex(false, @"Local\NetPulse-" + key);
+            using var mutex = new Mutex(false, @"Local\" + NetPulse.Core.Product.Name + "-" + key);
             bool owned;
             try { owned = mutex.WaitOne(0); }
             catch (AbandonedMutexException) { owned = true; }   // 앞 실행이 비정상 종료: 얻은 것으로 본다
@@ -75,7 +75,7 @@ public sealed class SingleInstance : IDisposable
             if (!owned) return;
             me!.release.Wait();
             mutex.ReleaseMutex();
-        }) { IsBackground = true, Name = "NetPulse.SingleInstance" };
+        }) { IsBackground = true, Name = NetPulse.Core.Product.Name + ".SingleInstance" };
         me = new SingleInstance(key, thread);
         thread.Start();
         if (result.Task.GetAwaiter().GetResult()) return me;
@@ -94,7 +94,7 @@ public sealed class SingleInstance : IDisposable
             {
                 try
                 {
-                    await using var pipe = new NamedPipeServerStream("NetPulse-" + key, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+                    await using var pipe = new NamedPipeServerStream(NetPulse.Core.Product.Name + "-" + key, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
                         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     await pipe.WaitForConnectionAsync(stop.Token).ConfigureAwait(false);
                     using var cut = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
@@ -129,7 +129,7 @@ public sealed class SingleInstance : IDisposable
         cut.CancelAfter(AttemptLimit);
         try
         {
-            await using var pipe = new NamedPipeClientStream(".", "NetPulse-" + key, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await using var pipe = new NamedPipeClientStream(".", NetPulse.Core.Product.Name + "-" + key, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             await pipe.ConnectAsync(cut.Token).ConfigureAwait(false);
             await pipe.WriteAsync(Encoding.UTF8.GetBytes(command + "\n"), cut.Token).ConfigureAwait(false);
             await pipe.FlushAsync(cut.Token).ConfigureAwait(false);

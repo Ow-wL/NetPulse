@@ -40,7 +40,7 @@ public static class StartupTrace
             try { folder = StartupOptions.Parse(args).UserData; }
             catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
             {
-                folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetPulse");
+                folder = NetPulse.Core.Product.DefaultUserData;
             }
             Directory.CreateDirectory(folder);
             path = Path.Combine(folder, StartTrace.FileName);

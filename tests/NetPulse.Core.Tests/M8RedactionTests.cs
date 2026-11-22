@@ -140,24 +140,24 @@ public sealed class M8RedactionTests
         var rec = Typical();
         var h = rec.Header!;
         rec = rec with { Header = h with { AppVersion = "1.0+X", Targets = h.Targets.Select(t => t.Id == "isp-a1" ? t with { Provider = "１．０" } : t).ToArray() } };
-        Assert.Equal("NetPulse 알 수 없음", Build(rec).Fields().Single(f => f.Field == "condition.appVersion").Value);
+        Assert.Equal("ClutchLink 알 수 없음", Build(rec).Fields().Single(f => f.Field == "condition.appVersion").Value);
     }
 
     // ---------------- a4: 앱 버전 ----------------
 
     [Theory]
-    [InlineData("1.0", "NetPulse 1.0")]
-    [InlineData("0.5.0+abc", "NetPulse 0.5.0")]
+    [InlineData("1.0", "ClutchLink 1.0")]
+    [InlineData("0.5.0+abc", "ClutchLink 0.5.0")]
     // M10 A1: 기록 머리 앱 버전이 네 마디(0.5.0.0)에서 세 마디(1.0.0)로 바뀐다. 옛·새 기록 모두 그대로 읽힌다
-    [InlineData("0.5.0.0", "NetPulse 0.5.0.0")]
-    [InlineData("1.0.0", "NetPulse 1.0.0")]
-    [InlineData("예시 통신사 가나", "NetPulse 알 수 없음")]
-    [InlineData("1.0-isp-a1", "NetPulse 1.0")]
-    [InlineData("1.0 C:\\x", "NetPulse 1.0")]
+    [InlineData("0.5.0.0", "ClutchLink 0.5.0.0")]
+    [InlineData("1.0.0", "ClutchLink 1.0.0")]
+    [InlineData("예시 통신사 가나", "ClutchLink 알 수 없음")]
+    [InlineData("1.0-isp-a1", "ClutchLink 1.0")]
+    [InlineData("1.0 C:\\x", "ClutchLink 1.0")]
     // G4 M8 2라운드 a3: 숫자 버전만 쓰고, 그 안에 주소 같은 식별 값이 있으면 버린다
-    [InlineData("192.0.2.254", "NetPulse 알 수 없음")]
-    [InlineData("1.2.3.4.5", "NetPulse 알 수 없음")]
-    [InlineData("+X", "NetPulse 알 수 없음")]
+    [InlineData("192.0.2.254", "ClutchLink 알 수 없음")]
+    [InlineData("1.2.3.4.5", "ClutchLink 알 수 없음")]
+    [InlineData("+X", "ClutchLink 알 수 없음")]
     public void TheRecordedAppVersionIsUsedOnlyWhenItLooksLikeAVersion(string version, string expected)
     {
         var rec = Typical();

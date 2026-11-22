@@ -68,14 +68,14 @@ public sealed partial class AppShell : Window
         this.recent = recent;
         this.beforeClose = beforeClose;
         this.memos = memos;
-        Title = "NetPulse";
+        Title = NetPulse.Core.Product.Name;
         AppWindow.ResizeClient(new SizeInt32(Size.WindowWidth, Size.WindowHeight));
         Settings = settings;
         Resident = services;
         ui = new Ui(this, options, log, settings.Current.Look, App.PersistLook(settings, log));
 
-        root = new GroupPanel("app.root", "NetPulse") { Background = ui.Brushes.Bg };
-        rail = new NavRail(ui, "app.nav", "NetPulse");
+        root = new GroupPanel("app.root", NetPulse.Core.Product.Name) { Background = ui.Brushes.Bg };
+        rail = new NavRail(ui, "app.nav", NetPulse.Core.Product.Name);
         rail.Add("home", "홈", Icons.Home);
         rail.Add("measure", "측정", Icons.Pulse);
         rail.Add("diagnose", "진단", Icons.Diagnose);

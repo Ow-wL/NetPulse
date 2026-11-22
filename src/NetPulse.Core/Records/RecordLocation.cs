@@ -41,8 +41,8 @@ public sealed class DiskRecordRoot(string path, string kind) : IRecordRoot
 
     /// <summary>기본 위치: %LOCALAPPDATA%\NetPulse\records, 대체: %TEMP%\NetPulse\records (M3 설계 6.6).</summary>
     public static (DiskRecordRoot Primary, DiskRecordRoot Fallback) Defaults() =>
-        (new DiskRecordRoot(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetPulse", "records"), "primary"),
-         new DiskRecordRoot(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "NetPulse", "records"), "fallback"));
+        (new DiskRecordRoot(System.IO.Path.Combine(Product.DefaultUserData, "records"), "primary"),
+         new DiskRecordRoot(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Product.FolderName, "records"), "fallback"));
 }
 
 /// <summary>저장 위치 정책 (M3 설계 6.6).</summary>

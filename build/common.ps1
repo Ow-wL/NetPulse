@@ -70,7 +70,7 @@ function Write-BenchSummary($Bench, [string] $Path) {
 
 # ================= 배포 묶기·검사 (M10 설계 B1·B4) =================
 
-$script:ReleaseZipEntries = @('NetPulse.exe', 'LICENSE.txt', 'TERMS.txt', 'THIRD-PARTY-NOTICES.txt', '읽어보기.txt')
+$script:ReleaseZipEntries = @('ClutchLink.exe', 'LICENSE.txt', 'TERMS.txt', 'THIRD-PARTY-NOTICES.txt', '읽어보기.txt')
 
 function Get-ReleaseVersion([string] $Root) {
     <# 버전의 유일한 출처: Directory.Build.props의 Version (MSBuild가 읽은 값) #>
@@ -80,7 +80,7 @@ function Get-ReleaseVersion([string] $Root) {
 }
 
 function Get-ReleaseNames([string] $Version) {
-    [ordered]@{ zip = "NetPulse-$Version-win-x64.zip"; exe = "NetPulse-$Version-win-x64.exe"; sums = 'SHA256SUMS.txt'; info = 'release.json' }
+    [ordered]@{ zip = "ClutchLink-$Version-win-x64.zip"; exe = "ClutchLink-$Version-win-x64.exe"; sums = 'SHA256SUMS.txt'; info = 'release.json' }
 }
 
 function New-DeterministicZip([string] $Path, [object[]] $Entries, [DateTimeOffset] $Stamp) {
@@ -216,7 +216,7 @@ function Find-BannedInZip([string] $Path, [object[]] $Banned) {
 
 function Test-OwnAssembliesHaveNoDebugInfo([string[]] $Paths) {
     <#
-      자체 빌드 어셈블리(NetPulse*.dll)에 디버그 정보가 없는지 (B4 [2-3], DebugType=none): CodeView(RSDS)·내장 PDB(MPDB) 표식이 없어야 한다.
+      자체 빌드 어셈블리(ClutchLink.dll, NetPulse.*.dll)에 디버그 정보가 없는지 (B4 [2-3], DebugType=none): CodeView(RSDS)·내장 PDB(MPDB) 표식이 없어야 한다.
       제3자 어셈블리의 CodeView 경로는 허용하고 금지 값 검사만 한다.
     #>
     $latin = [Text.Encoding]::GetEncoding(28591)
@@ -240,13 +240,13 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
       배포 묶음 검사 (B1 [1-4][2-8]). 빌드와 마감이 함께 쓴다. 하나라도 어긋나면 예외.
       manifest의 app 해시 재계산, release.json의 커밋·manifest 해시, 버전 = 그 커밋의 Directory.Build.props Version = exe 제품 버전(+커밋),
       release 파일 목록(정확히 4개)과 release.json의 파일 기록(정확히 3개, 이름별 크기·해시), SHA256SUMS,
-      zip 항목(정해진 5개, 순서)과 release.json의 zip 기록(정확히 5개, 이름별 크기·해시), zip 안 exe = 따로 낸 exe = app/NetPulse.exe.
+      zip 항목(정해진 5개, 순서)과 release.json의 zip 기록(정확히 5개, 이름별 크기·해시), zip 안 exe = 따로 낸 exe = app/ClutchLink.exe.
     #>
     $manifestPath = Join-Path $Artifacts 'manifest.json'
     $manifest = Get-Content $manifestPath -Encoding UTF8 -Raw | ConvertFrom-Json
     $actual = @(Get-FileManifest (Join-Path $Artifacts 'app'))
     $expected = @($manifest.files)
-    if ($actual.Count -ne 1 -or $actual[0].path -ne 'NetPulse.exe') { throw '배포 폴더(app)는 NetPulse.exe 하나여야 합니다.' }
+    if ($actual.Count -ne 1 -or $actual[0].path -ne 'ClutchLink.exe') { throw '배포 폴더(app)는 ClutchLink.exe 하나여야 합니다.' }
     if ($expected.Count -ne 1 -or $expected[0].sha256 -ne $actual[0].sha256) { throw '배포 exe가 manifest와 다릅니다.' }
     $releaseDir = Join-Path $Artifacts 'release'
     $info = Get-Content (Join-Path $releaseDir 'release.json') -Encoding UTF8 -Raw | ConvertFrom-Json
@@ -254,7 +254,7 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
     if ($info.manifestSha256 -ne (Get-Sha256Text $manifestPath)) { throw 'release.json의 manifest 해시가 실제 manifest와 다릅니다.' }
     $version = Get-CommitVersion $Commit
     if ($info.version -ne $version) { throw "release.json의 버전($($info.version))이 커밋의 Version($version)과 다릅니다." }
-    $exeVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $Artifacts 'app/NetPulse.exe'))
+    $exeVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $Artifacts 'app/ClutchLink.exe'))
     if ($exeVersion.ProductVersion -ne "$version+$Commit") { throw "exe 제품 버전($($exeVersion.ProductVersion))이 $version+<커밋>이 아닙니다." }
     if ($exeVersion.FileVersion -ne "$version.0") { throw "exe 파일 버전($($exeVersion.FileVersion))이 $version.0이 아닙니다." }
     $names = Get-ReleaseNames $version
@@ -281,6 +281,6 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
         if ($entries[$i].sha256 -ne $zipRecords[$i].sha256 -or [long]$entries[$i].size -ne [long]$zipRecords[$i].size) { throw "zip 항목이 기록과 다릅니다: $($entries[$i].name)" }
     }
     $exeHash = (Get-Sha256Text (Join-Path $releaseDir $names.exe))
-    if ($entries[0].sha256 -ne $exeHash -or $exeHash -ne $actual[0].sha256) { throw 'zip 안 exe, 따로 낸 exe, app/NetPulse.exe가 같지 않습니다.' }
+    if ($entries[0].sha256 -ne $exeHash -or $exeHash -ne $actual[0].sha256) { throw 'zip 안 exe, 따로 낸 exe, app/ClutchLink.exe가 같지 않습니다.' }
     return $info
 }

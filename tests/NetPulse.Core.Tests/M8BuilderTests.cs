@@ -46,7 +46,7 @@ public sealed class M8BuilderTests : IDisposable
         Assert.True(mixed.Mixed);
         Assert.Equal(mixed.Parts.Select(p => RecordView.VerdictName(p.Verdict)), All(d, "part.verdict"));
         Assert.Equal(mixed.Parts.Select(p => RecordView.CandidateText(p.Candidate)), All(d, "part.candidate"));
-        Assert.Equal("NetPulse-리포트-2026-11-13-1320.html", d.FileName);
+        Assert.Equal("ClutchLink-리포트-2026-11-13-1320.html", d.FileName);
         NoForbiddenWords(d);
     }
 

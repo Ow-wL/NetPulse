@@ -47,12 +47,12 @@ public sealed partial class ShowcaseWindow : Window
         this.options = options;
         this.log = log;
         this.beforeClose = beforeClose;
-        Title = "NetPulse 부품 전시";
+        Title = NetPulse.Core.Product.Name + " 부품 전시";
         AppWindow.ResizeClient(new SizeInt32(Size.WindowWidth, Size.WindowHeight));
         ui = new Ui(this, options, log, store.Current.Look, App.PersistLook(store, log));
 
-        root = new GroupPanel("showcase.root", "NetPulse 부품 전시") { Background = ui.Brushes.Bg };
-        rail = new NavRail(ui, "showcase.nav", "NetPulse");
+        root = new GroupPanel("showcase.root", NetPulse.Core.Product.Name + " 부품 전시") { Background = ui.Brushes.Bg };
+        rail = new NavRail(ui, "showcase.nav", NetPulse.Core.Product.Name);
         sectionTitle = Fonts.Text("", Typography.Title, ui.Brushes.Ink);
         themeChoice = new SegmentedChoice(ui, "toolbar.theme", "테마", [("dark", "다크"), ("light", "라이트"), ("system", "시스템")], ThemeValue(store.Current.Look.Theme));
         stateChoice = new SegmentedChoice(ui, "toolbar.state", "상태", [("normal", "정상"), ("problem", "끊김")], options.Problem ? "problem" : "normal");

@@ -20,7 +20,7 @@ public static class RecordLocator
     {
         var selected = Path.GetFullPath(selectedFolder).TrimEnd(Path.DirectorySeparatorChar);
         var (header, error) = TryHeader(selected);
-        if (header is null) return new ExternalFind(null, [], [], error ?? "NetPulse 기록 형식이 아닙니다.");
+        if (header is null) return new ExternalFind(null, [], [], error ?? Product.Name + " 기록 형식이 아닙니다.");
 
         var candidates = new List<string> { selected };
         var parent = Path.GetDirectoryName(selected);
@@ -69,10 +69,10 @@ public static class RecordLocator
         try
         {
             var path = Path.Combine(folder, "measurement.json");
-            if (!File.Exists(path)) return (null, "NetPulse 기록 형식이 아닙니다 (기록의 기본 정보 파일이 없음).");
+            if (!File.Exists(path)) return (null, Product.Name + " 기록 형식이 아닙니다 (기록의 기본 정보 파일이 없음).");
             var (h, unsupported) = RecordSchema.ParseHeader(RecordReader.ReadShared(path));
             if (unsupported) return (null, "이 앱이 모르는 기록 형식 버전입니다.");
-            return h is null ? (null, "NetPulse 기록 형식이 아닙니다.") : (h, null);
+            return h is null ? (null, Product.Name + " 기록 형식이 아닙니다.") : (h, null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException
             or System.Text.Json.JsonException or FormatException or InvalidOperationException or ArgumentException or KeyNotFoundException

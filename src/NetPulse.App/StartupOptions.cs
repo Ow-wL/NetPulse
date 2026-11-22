@@ -188,7 +188,7 @@ public sealed record StartupOptions
         if (o.UserData.Length == 0)
         {
             // 데모 기록이 실제 기록 목록에 섞이지 않게 데모는 따로 (M5 설계 3.4)
-            var baseFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetPulse");
+            var baseFolder = NetPulse.Core.Product.DefaultUserData;
             o = o with { UserData = o.Demo is null ? baseFolder : Path.Combine(baseFolder, "demo") };
         }
         return o;

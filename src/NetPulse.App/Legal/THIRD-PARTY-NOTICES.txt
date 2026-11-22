@@ -1,6 +1,6 @@
-NetPulse 제3자 고지 (THIRD-PARTY NOTICES)
+ClutchLink 제3자 고지 (THIRD-PARTY NOTICES)
 
-NetPulse 자체는 MIT 라이선스입니다(LICENSE). 이 배포 파일에는 아래 구성요소가 들어 있고, 각 구성요소에는 그 원문의 조건이 적용됩니다.
+ClutchLink 자체는 MIT 라이선스입니다(LICENSE). 이 배포 파일에는 아래 구성요소가 들어 있고, 각 구성요소에는 그 원문의 조건이 적용됩니다.
 이 파일은 build/notices.ps1이 단일 파일 묶음 목록에서 만듭니다.
 
 - Microsoft.NETCore.App.Runtime.win-x64 10.0.15 — MIT

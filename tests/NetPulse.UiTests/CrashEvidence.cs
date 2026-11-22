@@ -12,8 +12,8 @@ public sealed class AppCrashedException(string message) : Exception(message);
 /// 비정상 종료 증거 수집 (M6 설계 6.1, M5 이월 1). 모두 읽기만 한다. 시스템 설정(덤프 수집 레지스트리)은 바꾸지 않는다.
 /// <list type="bullet">
 /// <item>앱 기록 (<c>app-log.jsonl</c>, 처리되지 않은 예외의 HRESULT·스택이 있으면 여기에)</item>
-/// <item>Windows 응용 프로그램 로그에서 이 실행 이후의 Application Error·.NET Runtime·Windows Error Reporting 항목 중 NetPulse.exe 것 (<c>wevtutil</c>로 읽기)</item>
-/// <item>Windows 오류 보고가 만든 보고서 폴더(AppCrash_NetPulse.exe_*)의 파일 복사 (덤프는 64 MB 이하만)</item>
+/// <item>Windows 응용 프로그램 로그에서 이 실행 이후의 Application Error·.NET Runtime·Windows Error Reporting 항목 중 ClutchLink.exe 것 (<c>wevtutil</c>로 읽기)</item>
+/// <item>Windows 오류 보고가 만든 보고서 폴더(AppCrash_ClutchLink.exe_*)의 파일 복사 (덤프는 64 MB 이하만)</item>
 /// </list>
 /// 출력은 시험 출력 폴더의 <c>crash-시각-경로-pid/</c>. 이 PC의 경로가 섞일 수 있어 게이트 산출물(<c>artifacts/</c>, 공개 안 함)에만 둔다.
 /// 무엇을 확보했고 무엇을 못 했는지(<c>summary.json</c>)를 함께 적는다: 원인이 확정되지 않으면 "재현 없음"을 해결로 기록하지 않는다.
@@ -70,7 +70,7 @@ public static class CrashEvidence
             try
             {
                 if (!Directory.Exists(root)) continue;
-                foreach (var report in Directory.EnumerateDirectories(root, "AppCrash_NetPulse.exe_*"))
+                foreach (var report in Directory.EnumerateDirectories(root, "AppCrash_ClutchLink.exe_*"))
                 {
                     if (Directory.GetLastWriteTimeUtc(report) < startedUtc) continue;
                     string target = Path.Combine(dir, "wer-" + Path.GetFileName(report));
@@ -134,7 +134,7 @@ public static class CrashEvidence
     }
 
     /// <summary>
-    /// <c>wevtutil qe Application</c>로 이 실행 이후의 해당 공급자 항목을 읽고 NetPulse.exe 항목만 남긴다.
+    /// <c>wevtutil qe Application</c>로 이 실행 이후의 해당 공급자 항목을 읽고 ClutchLink.exe 항목만 남긴다.
     /// 글은 콘솔 코드 페이지일 수 있어 한글이 깨질 수 있지만 예외 코드·모듈·오프셋은 ASCII라 남는다.
     /// </summary>
     private static string ReadEvents(DateTime sinceUtc)
@@ -156,8 +156,8 @@ public static class CrashEvidence
         string text = output.GetAwaiter().GetResult();
         // 항목은 "Event[n]:"로 시작한다
         var entries = text.Split("Event[", StringSplitOptions.RemoveEmptyEntries)
-            // .NET Runtime 항목에는 프로세스 Id가 없어, 이 실행이 시작된 뒤의 NetPulse.exe 항목을 모두 둔다 (시험은 한 번에 앱 하나)
-            .Where(e => e.Contains("NetPulse.exe", StringComparison.OrdinalIgnoreCase))
+            // .NET Runtime 항목에는 프로세스 Id가 없어, 이 실행이 시작된 뒤의 ClutchLink.exe 항목을 모두 둔다 (시험은 한 번에 앱 하나)
+            .Where(e => e.Contains("ClutchLink.exe", StringComparison.OrdinalIgnoreCase))
             .Select(e => "Event[" + e.TrimEnd());
         return string.Join(Environment.NewLine + Environment.NewLine, entries);
     }

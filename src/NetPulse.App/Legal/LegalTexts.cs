@@ -37,8 +37,8 @@ public static class LegalTexts
         if (Terms is not { } terms || License is not { } license || Notices is not { } notices) return null;
         var items = new List<Item>
         {
-            new("NetPulse 사용 조건", NetPulse.Design.Settings.TermsConsent.CurrentTerms, "동의 필요", terms.Trim()),
-            new("NetPulse", AppInfo.Current.Version, "MIT", license.Trim()),
+            new(NetPulse.Core.Product.Name + " 사용 조건", NetPulse.Design.Settings.TermsConsent.CurrentTerms, "동의 필요", terms.Trim()),
+            new(NetPulse.Core.Product.Name, AppInfo.Current.Version, "MIT", license.Trim()),
         };
         items.AddRange(ParseNotices(notices));
         return items;

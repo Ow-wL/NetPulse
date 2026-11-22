@@ -38,22 +38,22 @@ public sealed class TermsWindow : Window
     public TermsWindow(StartupOptions options, AppLog log)
     {
         this.log = log;
-        Title = "NetPulse";
+        Title = NetPulse.Core.Product.Name;
         AppWindow.ResizeClient(new SizeInt32(Size.WindowWidth, Size.WindowHeight));
         var look = AppSettings.Default;
         if (options.Theme is { } t) look = look with { Theme = t };
         ui = new Ui(this, options, log, look);
         terms = LegalTexts.Terms;
 
-        root = new GroupPanel("terms.root", "NetPulse 사용 조건") { Background = ui.Brushes.Bg };
+        root = new GroupPanel("terms.root", NetPulse.Core.Product.Name + " 사용 조건") { Background = ui.Brushes.Bg };
         var column = new StackPanel { Spacing = Space.S5, MaxWidth = Size.GuideWidth, HorizontalAlignment = HorizontalAlignment.Left };
         column.Children.Add(new PageHeader(ui, "terms.header", "처음 실행", "사용 조건"));
 
         var (card, body) = ScreenParts.Card(ui, "terms.card", "사용 조건에 동의해 주세요");
         var summary = new StackPanel { Spacing = Space.S3 };
-        summary.Children.Add(Fonts.Wrapped("NetPulse 자체는 MIT 라이선스입니다. 이 프로그램에는 Microsoft Windows App SDK, .NET 런타임 같은 제3자 구성요소가 들어 있고, "
+        summary.Children.Add(Fonts.Wrapped(NetPulse.Core.Product.Name + " 자체는 MIT 라이선스입니다. 이 프로그램에는 Microsoft Windows App SDK, .NET 런타임 같은 제3자 구성요소가 들어 있고, "
             + "그 사용 조건(Microsoft Software License Terms 포함)이 함께 적용됩니다.", Typography.Body, ui.Brushes.Ink));
-        summary.Children.Add(Fonts.Wrapped("이 조건에 동의해야 NetPulse를 쓸 수 있습니다. 다시 배포할 때도 받는 사람에게 같은 조건과 고지를 함께 전해야 합니다. "
+        summary.Children.Add(Fonts.Wrapped("이 조건에 동의해야 " + NetPulse.Core.Product.Name + "를 쓸 수 있습니다. 다시 배포할 때도 받는 사람에게 같은 조건과 고지를 함께 전해야 합니다. "
             + "요약은 원문을 대신하지 않으며, 원문이 우선합니다.", Typography.Body, ui.Brushes.Muted));
         body.Set(summary);
         column.Children.Add(card);

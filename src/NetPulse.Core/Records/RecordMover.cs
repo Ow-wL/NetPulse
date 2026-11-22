@@ -67,7 +67,7 @@ public sealed record MoveOutcome(IReadOnlyList<string> Moved, IReadOnlyDictionar
 /// </summary>
 public static class RecordMover
 {
-    public const string MovingSuffix = ".moving", MovedSuffix = ".moved", Marker = ".netpulse-moving";
+    public const string MovingSuffix = ".moving", MovedSuffix = ".moved", Marker = Product.FilePrefix + "moving";
 
     /// <summary>
     /// 원본 하나의 계획. 같은 측정은 <b>정본 규칙과 같은 기준</b>(머리의 조각 번호)으로 비교한다 (G4 M9 1라운드 a2·a3):

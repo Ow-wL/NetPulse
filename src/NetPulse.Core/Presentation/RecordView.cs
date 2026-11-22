@@ -239,7 +239,7 @@ public static class RecordView
         var offset = TimeSpan.FromMinutes(header.UtcOffsetMinutes);
         string Clock(DateTimeOffset w) => w.ToOffset(offset).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         var sb = new StringBuilder();
-        sb.Append("NetPulse 끊김 상세").Append('\n');
+        sb.Append(Product.Name + " 끊김 상세").Append('\n');
         sb.Append("측정 시작: ").Append(header.StartedAt.ToOffset(offset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append('\n');
         var start = d.Rows.FirstOrDefault(r => r.InEpisode);
         sb.Append("구간: ").Append(start is null ? "" : Clock(start.Wall)).Append(", ").Append(Duration(e)).Append('\n');

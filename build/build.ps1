@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  NetPulse 빌드 절차 (M1 설계 4절, M10 설계 B). 복원 → 빌드 → 로직·통합 테스트 → 단일 파일 배포 → 고지·이진 검사 → manifest → 배포 묶기.
+  ClutchLink 빌드 절차 (M1 설계 4절, M10 설계 B). 복원 → 빌드 → 로직·통합 테스트 → 단일 파일 배포 → 고지·이진 검사 → manifest → 배포 묶기.
   배포 파일(zip, exe, SHA256SUMS, release.json)을 만드는 문서화된 한 가지 절차다 (완성 정의 4).
 
 .PARAMETER Gate
@@ -66,14 +66,14 @@ try {
         '-p:EnableMsixTooling=true', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-o', $app) $work
     # 배포 폴더는 exe 하나 (M10 설계 B2): App.xbf·.pri·글꼴·데모 시나리오는 모두 exe 안에 묶인다
     $appFiles = @(Get-ChildItem $app -Recurse -File | ForEach-Object Name)
-    if ($appFiles.Count -ne 1 -or $appFiles[0] -ne 'NetPulse.exe') { throw "배포 폴더는 NetPulse.exe 하나여야 합니다: $($appFiles -join ', ')" }
+    if ($appFiles.Count -ne 1 -or $appFiles[0] -ne 'ClutchLink.exe') { throw "배포 폴더는 ClutchLink.exe 하나여야 합니다: $($appFiles -join ', ')" }
     if (-not (Test-Path $bundleList)) { throw '묶음 파일 목록(bundle-inputs.tsv)이 만들어지지 않았습니다.' }
 
     # ---- 4-1. 고지·디버그 정보·이진 검사 (M10 설계 B4, 고지 수집) ----
     & (Join-Path $PSScriptRoot 'notices.ps1') -Check -BundleList $bundleList
     if ($LASTEXITCODE -ne 0) { throw '제3자 고지가 묶음 목록과 맞지 않습니다.' }
     $inputs = @(Get-Content $bundleList -Encoding UTF8 | Where-Object { $_.Trim() } | ForEach-Object { $c = $_.Split("`t"); @{ Rel = $c[0]; Full = $c[1] } })
-    Test-OwnAssembliesHaveNoDebugInfo @($inputs | Where-Object { $_.Rel -match '^NetPulse(\.(Core|Design|Platform))?\.dll$' } | ForEach-Object { $_.Full })
+    Test-OwnAssembliesHaveNoDebugInfo @($inputs | Where-Object { $_.Rel -match '^(ClutchLink|NetPulse\.(Core|Design|Platform))\.dll$' } | ForEach-Object { $_.Full })
     $banned = Get-BannedValues
     Test-BannedScanner $banned
     # 공개 전 검사의 diff 읽기·이메일 예외 자체 시험 (G4 M10 1라운드 a1)
@@ -81,7 +81,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '공개 전 검사 자체 시험 실패' }
     $scanHits = New-Object System.Collections.Generic.List[string]
     foreach ($f in $inputs) { foreach ($k in (Find-BannedInBytes ([IO.File]::ReadAllBytes($f.Full)) $banned)) { $scanHits.Add("bundle:$k") } }
-    foreach ($k in (Find-BannedInBytes ([IO.File]::ReadAllBytes((Join-Path $app 'NetPulse.exe'))) $banned)) { $scanHits.Add("exe:$k") }
+    foreach ($k in (Find-BannedInBytes ([IO.File]::ReadAllBytes((Join-Path $app 'ClutchLink.exe'))) $banned)) { $scanHits.Add("exe:$k") }
     if ($scanHits.Count -gt 0) { throw "배포 파일에 이 PC의 경로·이름이 있습니다 ($($scanHits.Count)건, 종류: $(($scanHits | Sort-Object -Unique) -join ', '))" }
 
     # ---- 5. manifest ----
@@ -109,7 +109,7 @@ try {
     $readme = (Get-Content (Join-Path $PSScriptRoot 'release-readme.txt') -Encoding UTF8 -Raw).Replace('{version}', $version).Replace("`r`n", "`n").Replace("`n", "`r`n")
     [IO.File]::WriteAllText((Join-Path $stage 'readme.txt'), $readme, $utf8)
     $entries = @(
-        @{ Name = 'NetPulse.exe'; Source = (Join-Path $app 'NetPulse.exe') },
+        @{ Name = 'ClutchLink.exe'; Source = (Join-Path $app 'ClutchLink.exe') },
         @{ Name = 'LICENSE.txt'; Source = (Join-Path $root 'LICENSE') },
         @{ Name = 'TERMS.txt'; Source = (Join-Path $root 'src/NetPulse.App/Legal/TERMS.txt') },
         @{ Name = 'THIRD-PARTY-NOTICES.txt'; Source = (Join-Path $root 'src/NetPulse.App/Legal/THIRD-PARTY-NOTICES.txt') },
@@ -121,7 +121,7 @@ try {
     $again = Join-Path $stage 'again.zip'
     New-DeterministicZip $again $entries $stamp
     if ((Get-Sha256Text $zipPath) -ne (Get-Sha256Text $again)) { throw '같은 입력으로 만든 zip 두 개가 다릅니다 (결정적 zip).' }
-    Copy-Item (Join-Path $app 'NetPulse.exe') (Join-Path $releaseDir $names.exe)
+    Copy-Item (Join-Path $app 'ClutchLink.exe') (Join-Path $releaseDir $names.exe)
     $sums = @($names.zip, $names.exe | ForEach-Object { "$((Get-Sha256Text (Join-Path $releaseDir $_)).ToLowerInvariant())  $_" })
     [IO.File]::WriteAllText((Join-Path $releaseDir $names.sums), (($sums -join "`n") + "`n"), $utf8)
     foreach ($k in (Find-BannedInZip $zipPath $banned)) { $scanHits.Add("zip:$k") }
@@ -132,7 +132,7 @@ try {
         manifestSha256 = Get-Sha256Text (Join-Path $work 'manifest.json')
         files          = @($names.zip, $names.exe, $names.sums | ForEach-Object { $p = Join-Path $releaseDir $_; [ordered]@{ name = $_; size = (Get-Item $p).Length; sha256 = Get-Sha256Text $p } })
         zipEntries     = @(Get-ZipEntryHashes $zipPath)
-        exeSize        = (Get-Item (Join-Path $app 'NetPulse.exe')).Length
+        exeSize        = (Get-Item (Join-Path $app 'ClutchLink.exe')).Length
         exeSizeBefore  = 244964365   # M9 배포 exe (메타패키지, M10 설계 B3 비교 기준)
         bundleFiles    = $inputs.Count
         scan           = [ordered]@{ checkedKinds = @($banned | ForEach-Object { $_.Kind } | Sort-Object -Unique); hits = 0; selfTest = 'passed' }

@@ -37,7 +37,7 @@ jobs:
           $dir = Get-ChildItem artifacts -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'release/release.json') } | Select-Object -First 1
           if (-not $dir) { throw 'release 폴더가 없습니다.' }
           $info = Get-Content (Join-Path $dir.FullName 'release/release.json') -Encoding UTF8 -Raw | ConvertFrom-Json
-          $allow = @("NetPulse-$($info.version)-win-x64.zip", "NetPulse-$($info.version)-win-x64.exe", 'SHA256SUMS.txt', 'release.json')
+          $allow = @("ClutchLink-$($info.version)-win-x64.zip", "ClutchLink-$($info.version)-win-x64.exe", 'SHA256SUMS.txt', 'release.json')
           $have = @(Get-ChildItem (Join-Path $dir.FullName 'release') -File | ForEach-Object Name | Sort-Object)
           if (($have -join '|') -ne (($allow | Sort-Object) -join '|')) { throw "release 파일이 허용 목록과 다릅니다: $($have -join ', ')" }
           New-Item -ItemType Directory upload | Out-Null
@@ -46,7 +46,7 @@ jobs:
           Get-Content upload/SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: netpulse-release-${{ github.event.pull_request.head.sha || github.sha }}
+          name: clutchlink-release-${{ github.event.pull_request.head.sha || github.sha }}
           path: upload/
           if-no-files-found: error
           retention-days: 14

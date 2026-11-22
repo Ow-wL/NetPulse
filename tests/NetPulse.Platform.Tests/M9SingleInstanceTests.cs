@@ -66,7 +66,7 @@ public sealed class M9SingleInstanceTests : IDisposable
     {
         var key = NewKey();
         Mutex? kept = null;
-        var t = new Thread(() => { kept = new Mutex(false, @"Local\NetPulse-" + key); kept.WaitOne(); });   // 놓지 않고 스레드가 끝남
+        var t = new Thread(() => { kept = new Mutex(false, @"Local\" + NetPulse.Core.Product.Name + "-" + key); kept.WaitOne(); });   // 놓지 않고 스레드가 끝남
         t.Start();
         t.Join();
         Own(key);

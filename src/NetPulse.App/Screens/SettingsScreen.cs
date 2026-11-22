@@ -203,7 +203,7 @@ public sealed class SettingsScreen : Screen
             try
             {
                 Directory.CreateDirectory(folder);
-                var probe = Path.Combine(folder, ".netpulse-write-" + Guid.NewGuid().ToString("N")[..8]);
+                var probe = Path.Combine(folder, NetPulse.Core.Product.FilePrefix + "write-" + Guid.NewGuid().ToString("N")[..8]);
                 File.WriteAllText(probe, "");
                 File.Delete(probe);
                 ok = true;
@@ -274,7 +274,7 @@ public sealed class SettingsScreen : Screen
 
     private bool MeasuringNow => Context.Host.Snapshot.State is HostState.Starting or HostState.Measuring or HostState.Stopping;
 
-    public const string DemoDefaultFolder = @"%LOCALAPPDATA%\NetPulse\records", DemoCustomFolder = @"%USERPROFILE%\Documents\NetPulse 기록 (데모)";
+    public const string DemoDefaultFolder = @"%LOCALAPPDATA%\ClutchLink\records", DemoCustomFolder = @"%USERPROFILE%\Documents\ClutchLink 기록 (데모)";
 
     private string FolderDisplay()
     {

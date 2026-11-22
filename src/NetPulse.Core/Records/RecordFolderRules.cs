@@ -76,7 +76,7 @@ public static partial class RecordFolderRules
 
     private static bool Writable(string folder)
     {
-        var probe = Path.Combine(folder, ".netpulse-write-" + Guid.NewGuid().ToString("N")[..8]);
+        var probe = Path.Combine(folder, Product.FilePrefix + "write-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
             File.WriteAllText(probe, "");

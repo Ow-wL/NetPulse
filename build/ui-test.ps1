@@ -45,13 +45,13 @@ if ($actual.Count -ne $expected.Count) { throw "배포 파일 수가 다릅니�
 for ($i = 0; $i -lt $expected.Count; $i++) {
     if ($actual[$i].path -ne $expected[$i].path -or $actual[$i].sha256 -ne $expected[$i].sha256) { throw "배포 파일이 manifest와 다릅니다: $($expected[$i].path)" }
 }
-# 배포하는 exe 그대로 시험한다 (M10 설계 B2 [1-5]): app/는 정확히 NetPulse.exe 하나
-if ($actual.Count -ne 1 -or $actual[0].path -ne 'NetPulse.exe') { throw "배포 폴더는 NetPulse.exe 하나여야 합니다: $(($actual | ForEach-Object { $_.path }) -join ', ')" }
+# 배포하는 exe 그대로 시험한다 (M10 설계 B2 [1-5]): app/는 정확히 ClutchLink.exe 하나
+if ($actual.Count -ne 1 -or $actual[0].path -ne 'ClutchLink.exe') { throw "배포 폴더는 ClutchLink.exe 하나여야 합니다: $(($actual | ForEach-Object { $_.path }) -join ', ')" }
 Write-Host "산출물 확인: 파일 $($expected.Count)개, 커밋 $($head.Substring(0, 10))"
 
 # ---- UI 테스트 ----
 New-Item -ItemType Directory -Force $uiDir | Out-Null
-$env:NETPULSE_EXE = Join-Path $app 'NetPulse.exe'
+$env:NETPULSE_EXE = Join-Path $app 'ClutchLink.exe'
 $env:NETPULSE_UITEST_OUT = Join-Path $uiDir 'captures'
 $env:NETPULSE_PERF_PROFILE = $PerfProfile   # 시험이 읽는다 (Perf.Profile, FrameContract)
 
@@ -141,7 +141,7 @@ $result = [ordered]@{
     sourceCommit   = $head
     manifestSha256 = Get-Sha256Text $manifestPath
     scenarios      = $scenarios
-    executable     = 'app/NetPulse.exe'
+    executable     = 'app/ClutchLink.exe'
     commands       = $commands
     perfProfile    = $PerfProfile
     perfRepeat     = $PerfRepeat

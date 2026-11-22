@@ -46,7 +46,7 @@ public partial class App : Application
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         {
             // 잘못된 인수 (시험 주입 조건 포함, M10 D3): 아무것도 만들지 않고 종료 코드 64로 끝낸다 (충돌 보고 없이)
-            File.WriteAllText(Path.Combine(Path.GetTempPath(), "netpulse-startup-error.log"), "arguments: " + ex.GetType().Name);
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "clutchlink-startup-error.log"), "arguments: " + ex.GetType().Name);
             Environment.Exit(64);
             return;
         }
@@ -56,7 +56,7 @@ public partial class App : Application
             // 기록을 만들기 전에 실패해도 원인을 남긴다 (임시 폴더, 예외 종류와 메시지만)
             var text = NetPulse.Core.Records.RecordFolderRules.Sanitize(ex.GetType().Name + ": " + ex.Message + Environment.NewLine + ex.StackTrace);
             if (log is not null) log.Write("startupFailed", new { type = ex.GetType().Name, message = ex.Message, hresult = ex.HResult, at = ex.StackTrace?.Split(Environment.NewLine).Take(6) });
-            else File.WriteAllText(Path.Combine(Path.GetTempPath(), "netpulse-startup-error.log"), text);
+            else File.WriteAllText(Path.Combine(Path.GetTempPath(), "clutchlink-startup-error.log"), text);
             throw;
         }
     }

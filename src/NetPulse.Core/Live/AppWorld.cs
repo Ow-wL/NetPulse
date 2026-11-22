@@ -59,7 +59,7 @@ public sealed class DemoAppWorld : IAppWorld
         this.rules = rules;
         defaultFolder = Path.Combine(userData, "records");
         primary = new DiskRecordRoot(defaultFolder, "primary");
-        fallback = new DiskRecordRoot(fallbackPath ?? Path.Combine(Path.GetTempPath(), "NetPulse", "demo-records"), "fallback");
+        fallback = new DiskRecordRoot(fallbackPath ?? Path.Combine(Path.GetTempPath(), Product.FolderName, "demo-records"), "fallback");
     }
 
     public string DefaultRecordFolder => defaultFolder;

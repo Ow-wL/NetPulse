@@ -64,7 +64,7 @@ public static partial class ReportHtml
         var sb = new StringBuilder(64 * 1024);
         sb.Append("<!DOCTYPE html>\n<html lang=\"ko\">\n<head>\n<meta charset=\"utf-8\" />\n")
             .Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n")
-            .Append("<meta name=\"generator\" content=\"NetPulse\" />\n")
+            .Append("<meta name=\"generator\" content=\"" + Product.Name + "\" />\n")
             .Append("<title>").Append(Markup.Text(d.Title)).Append("</title>\n<style>").Append(Css(p)).Append("</style>\n</head>\n<body>\n<main>\n");
         sb.Append("<header>\n<h1>").Append(Markup.Text(d.Title)).Append("</h1>\n");
         foreach (var r in d.Lead) sb.Append("<p class=\"lead\">").Append(Markup.Text(r.Text)).Append("</p>\n");

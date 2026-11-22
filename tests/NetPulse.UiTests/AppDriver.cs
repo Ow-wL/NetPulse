@@ -450,7 +450,7 @@ public sealed class AppDriver : IDisposable
     }
 
     /// <summary>트레이 수신 창 (숨은 최상위 창, A3).</summary>
-    public IntPtr TrayWindow() => WaitFor(() => Native.FindWindowW("NetPulse.Tray", "NetPulse.Tray." + process.Id), h => h != IntPtr.Zero, "트레이 수신 창");
+    public IntPtr TrayWindow() => WaitFor(() => Native.FindWindowW(NetPulse.Core.Product.Name + ".Tray", NetPulse.Core.Product.Name + ".Tray." + process.Id), h => h != IntPtr.Zero, "트레이 수신 창");
 
     /// <summary>
     /// 트레이 콜백을 v4 형식으로 보낸다 (<c>WM_APP+1</c>, lParam = MAKELPARAM(사건, 1), wParam = 좌표).

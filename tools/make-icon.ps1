@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  앱·트레이 아이콘을 만든다 (M9 설계 2절). 결과 src/NetPulse.App/Assets/NetPulse.ico를 커밋한다.
+  앱·트레이 아이콘을 만든다 (M9 설계 2절). 결과 src/NetPulse.App/Assets/ClutchLink.ico를 커밋한다.
 
 .DESCRIPTION
   흑요석 바탕(다크 팔레트 Bg #050507)의 둥근 사각형 위에 강조색(#7dd3fc) 맥박 선.
@@ -10,7 +10,7 @@
   Windows PowerShell 5.1(System.Drawing)에서 돈다. 같은 입력이면 같은 결과.
 #>
 param(
-    [string] $Out = (Join-Path $PSScriptRoot '..\src\NetPulse.App\Assets\NetPulse.ico'),
+    [string] $Out = (Join-Path $PSScriptRoot '..\src\NetPulse.App\Assets\ClutchLink.ico'),
     [string] $Preview = ''
 )
 $ErrorActionPreference = 'Stop'

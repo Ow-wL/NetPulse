@@ -170,7 +170,7 @@ public sealed class M10TermsTests
         Assert.Contains("Microsoft", app.Text("terms.fulltext"), StringComparison.Ordinal);
         app.Invoke("terms.legal");
         var items = app.WaitDiag(d => d.GetProperty("legalItems").ValueKind == JsonValueKind.Number ? d.GetProperty("legalItems").GetInt32() : 0, n => n > 2, "고지 목록");
-        Assert.True(items >= 12, $"고지 항목 {items}개");                            // 사용 조건, NetPulse, 구성요소 10개
+        Assert.True(items >= 12, $"고지 항목 {items}개");                            // 사용 조건, ClutchLink, 구성요소 10개
         app.Invoke("terms.legal.item.3");
         app.WaitDiag(d => d.GetProperty("legalExpanded").GetInt32(), i => i == 3, "항목 펼침");
         var text = (ValuePattern)app.Find("terms.legal.text.3").GetCurrentPattern(ValuePattern.Pattern);

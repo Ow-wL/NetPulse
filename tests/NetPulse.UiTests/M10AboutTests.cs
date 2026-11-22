@@ -51,7 +51,7 @@ public sealed class M10AboutTests
         app.WaitDiag(d => d.GetProperty("dialogOpen").GetBoolean(), o => o, "대화상자");
         int count = 0;
         while (app.Exists($"legal.item.{count}")) count++;
-        Assert.True(count >= 12, $"항목 {count}개");                                          // 사용 조건, NetPulse, 구성요소 10개
+        Assert.True(count >= 12, $"항목 {count}개");                                          // 사용 조건, ClutchLink, 구성요소 10개
         Assert.Contains("사용 조건", app.Text("legal.item.0"), StringComparison.Ordinal);
         Assert.Contains("MIT", app.Text("legal.item.1"), StringComparison.Ordinal);
         app.Invoke("legal.item.1");

@@ -14,7 +14,7 @@ public static class ReportTexts
     /// <summary>단정하는 말 (G2 금지어). 생성 문구 어디에도 없어야 한다.</summary>
     public static readonly string[] Forbidden = ["통신사 장애", "장애", "회선 불량", "불량", "고장", "원인은", "때문에", "탓", "책임이 있", "잘못"];
 
-    public const string Title = "NetPulse 측정 리포트";
+    public const string Title = Product.Name + " 측정 리포트";
 
     public const string Intro =
         "이 문서는 이 PC에서 관측한 응답·지연·링크 상태의 기록입니다. 관측한 사실만 적고, 끊김이 어느 장비나 회선에서 생겼는지 단정하지 않습니다.";
@@ -214,5 +214,5 @@ public static class ReportTexts
     }
 
     public static string FileName(DateTimeOffset start, int offsetMinutes) =>
-        "NetPulse-리포트-" + start.ToOffset(TimeSpan.FromMinutes(offsetMinutes)).ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture) + ".html";
+        Product.Name + "-리포트-" + start.ToOffset(TimeSpan.FromMinutes(offsetMinutes)).ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture) + ".html";
 }

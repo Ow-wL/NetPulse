@@ -512,9 +512,9 @@ public static class ReportBuilder
                 new("예상 연결", ReportRun.Gen(ReportTexts.Expected(header.Expected)), "condition.expected"),
                 new("계획한 길이", ReportRun.Gen(TimelineModel.Seconds(header.PlannedMs)), "condition.planned"),
                 new("기록 상태", ReportRun.Gen(damage.Count == 0 ? "손상 없음" : $"기록 문제 {damage.Count}건"), "condition.damage"),
-                new("측정한 앱", ReportRun.Gen("NetPulse " + SafeVersion(header.AppVersion)), "condition.appVersion"),
+                new("측정한 앱", ReportRun.Gen(Product.Name + " " + SafeVersion(header.AppVersion)), "condition.appVersion"),
                 new("분석기 버전", ReportRun.Gen(a.AnalyzerVersion.ToString(CultureInfo.InvariantCulture)), "condition.analyzer"),
-                new("리포트를 만든 앱", ReportRun.Gen("NetPulse " + input.AppVersion), "condition.reportApp"),
+                new("리포트를 만든 앱", ReportRun.Gen(Product.Name + " " + input.AppVersion), "condition.reportApp"),
                 new("만든 시각", ReportRun.Gen(ReportTexts.DateTime(input.CreatedAt, header.UtcOffsetMinutes)), "condition.created"),
                 new("가리기", ReportRun.Gen(options.Masked ? "켬 (통신사에 보낼 때)" : "끔 (내가 볼 때)"), "condition.masking"),
             ]));
