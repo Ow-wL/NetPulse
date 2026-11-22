@@ -2064,3 +2064,10 @@ Codex가 못 읽었다고 한 것: 157개 파일 전체 정독, `ProfileEditor`�
 
 검토 원문: `.loop/reviews/m12-evidence-r2-*.md`. 1라운드 문서 지적 4건 해소, `standard` 초과 표는 12개 파일·28개 판정과 대조해 누락·과잉 없음(총 10건). 새 X 없이 마감해도 된다고 판단.
 - 다음: `close-milestone.ps1 -Approved e5658a2… -Base main -Screens -EvidenceReview` (공개 전 검사 → 푸시 → PR → CI). 병합은 사용자.
+
+## 2026-11-23 · M12 마감, 1.0.0 게시, M13 시작
+
+- M12: 마감 스크립트(`close-milestone.ps1 -Screens -EvidenceReview`)로 PR Ow-wL/NetPulse#8 생성, CI 통과 → 사용자 병합(`4d59221`).
+- Release `v1.0.0` 공개 게시 (사용자 "병합했어, 게시해"). 태그는 승인 커밋 `e5658a2`. 파일은 게이트 산출물 그대로 (`NetPulse-1.0.0-win-x64.zip` 69,200,057 B, `.exe` 183,577,630 B, `SHA256SUMS.txt`, `release.json`). 올린 뒤 다시 받아 해시 대조 일치. Latest, 0.9.0은 그대로.
+- 다음 단계 기획서를 `docs/loop/next-plan.md`로 커밋한다 (6차 초안 + 사용자 결정: 게임 전용, 지원 게임 0개면 일반판, 첫 조사 게임 발로란트·배그·롤, 이름 ClutchLink, 외부 측정 서비스 우선·없으면 수동, 관리자 권한 허용, KRAFTON 문의는 기능 정리 뒤. GPT 교차 검토 3회, 이력은 그 문서 부록).
+- M13 시작 (사용자 "M13 시작"): 범위는 기획서 5절 M13 — 사용성(게임 전용 화면 구조·문구, 글씨 크기, 초기 가이드, 사용 설명서, 결과 상태 구분, 렉 종류 구분)과 처음 쓰는 사람 과제 시험, 그리고 이름을 ClutchLink로 바꾸기(4.4 방향 전환 안내). 브랜치 `loop/m13-usability` (`main` `4d59221` 위).
