@@ -80,7 +80,22 @@ function Get-ReleaseVersion([string] $Root) {
 }
 
 function Get-ReleaseNames([string] $Version) {
-    [ordered]@{ zip = "ClutchLink-$Version-win-x64.zip"; exe = "ClutchLink-$Version-win-x64.exe"; sums = 'SHA256SUMS.txt'; info = 'release.json' }
+    [ordered]@{ zip = "ClutchLink-$Version-win-x64.zip"; exe = "ClutchLink-$Version-win-x64.exe"; setup = "ClutchLink-$Version-setup.exe"; sums = 'SHA256SUMS.txt'; info = 'release.json' }
+}
+
+# ================= 설치 프로그램 (M13 설계 B) =================
+
+# 고정 컴파일러 판 (설치 스크립트가 #error로 다시 막는다). 설치 방법은 build/installer/README.md
+$script:InnoPin = '6.4.3'
+# 설치기의 고정 AppId (갱신·제거 등록 키). 바꾸면 이전 설치를 갱신하지 못한다
+$script:InstallerAppId = '{F0D20969-296C-4483-ABAF-37CA7EFEA358}'
+
+function Find-Iscc {
+    <# Inno Setup 명령줄 컴파일러. 환경 변수 CLUTCHLINK_ISCC가 있으면 그것, 아니면 기본 설치 위치들 #>
+    $candidates = @($env:CLUTCHLINK_ISCC, (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'), (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')) | Where-Object { $_ -and (Test-Path $_) }
+    if (-not $candidates) { throw "Inno Setup $script:InnoPin 컴파일러(ISCC.exe)를 찾지 못했습니다. build/installer/README.md를 보세요." }
+    return @($candidates)[0]
 }
 
 function New-DeterministicZip([string] $Path, [object[]] $Entries, [DateTimeOffset] $Stamp) {
@@ -239,8 +254,9 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
     <#
       배포 묶음 검사 (B1 [1-4][2-8]). 빌드와 마감이 함께 쓴다. 하나라도 어긋나면 예외.
       manifest의 app 해시 재계산, release.json의 커밋·manifest 해시, 버전 = 그 커밋의 Directory.Build.props Version = exe 제품 버전(+커밋),
-      release 파일 목록(정확히 4개)과 release.json의 파일 기록(정확히 3개, 이름별 크기·해시), SHA256SUMS,
-      zip 항목(정해진 5개, 순서)과 release.json의 zip 기록(정확히 5개, 이름별 크기·해시), zip 안 exe = 따로 낸 exe = app/ClutchLink.exe.
+      release 파일 목록(정확히 5개)과 release.json의 파일 기록(정확히 4개, 이름별 크기·해시), SHA256SUMS(3줄),
+      zip 항목(정해진 5개, 순서)과 release.json의 zip 기록(정확히 5개, 이름별 크기·해시), zip 안 exe = 따로 낸 exe = app/ClutchLink.exe,
+      설치기 기록(M13 B5): 고정 컴파일러·AppId, 입력 5개가 zip 항목과 같은 이름·순서·해시 (설치되는 파일 = zip 안 파일).
     #>
     $manifestPath = Join-Path $Artifacts 'manifest.json'
     $manifest = Get-Content $manifestPath -Encoding UTF8 -Raw | ConvertFrom-Json
@@ -259,19 +275,19 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
     if ($exeVersion.FileVersion -ne "$version.0") { throw "exe 파일 버전($($exeVersion.FileVersion))이 $version.0이 아닙니다." }
     $names = Get-ReleaseNames $version
     $files = @(Get-ChildItem $releaseDir -File | Sort-Object Name | ForEach-Object Name)
-    $want = @($names.zip, $names.exe, $names.sums, $names.info | Sort-Object)
+    $want = @($names.zip, $names.exe, $names.setup, $names.sums, $names.info | Sort-Object)
     if (($files -join '|') -ne ($want -join '|')) { throw "release 파일 목록이 다릅니다: $($files -join ', ')" }
     $records = @($info.files)
     $recordNames = @($records | ForEach-Object { [string]$_.name })
-    $wantRecords = @($names.zip, $names.exe, $names.sums)
-    if ($records.Count -ne 3 -or (($recordNames | Sort-Object -Unique) -join '|') -ne (($wantRecords | Sort-Object) -join '|')) { throw "release.json의 파일 기록이 정해진 3개가 아닙니다: $($recordNames -join ', ')" }
+    $wantRecords = @($names.zip, $names.exe, $names.setup, $names.sums)
+    if ($records.Count -ne 4 -or (($recordNames | Sort-Object -Unique) -join '|') -ne (($wantRecords | Sort-Object) -join '|')) { throw "release.json의 파일 기록이 정해진 4개가 아닙니다: $($recordNames -join ', ')" }
     foreach ($name in $wantRecords) {
         $f = @($records | Where-Object { $_.name -eq $name })[0]
         $p = Join-Path $releaseDir $name
         if ((Get-Item $p).Length -ne [long]$f.size -or (Get-Sha256Text $p) -ne $f.sha256) { throw "release 파일이 기록과 다릅니다: $name" }
     }
     $sums = @(Get-Content (Join-Path $releaseDir $names.sums) -Encoding UTF8 | Where-Object { $_.Trim() })
-    $wantSums = @($names.zip, $names.exe | ForEach-Object { "$((Get-Sha256Text (Join-Path $releaseDir $_)).ToLowerInvariant())  $_" })
+    $wantSums = @($names.zip, $names.exe, $names.setup | ForEach-Object { "$((Get-Sha256Text (Join-Path $releaseDir $_)).ToLowerInvariant())  $_" })
     if (($sums -join '|') -ne ($wantSums -join '|')) { throw 'SHA256SUMS.txt가 파일과 맞지 않습니다.' }
     $entries = @(Get-ZipEntryHashes (Join-Path $releaseDir $names.zip))
     if ((($entries | ForEach-Object { $_.name }) -join '|') -ne ($script:ReleaseZipEntries -join '|')) { throw "zip 항목이 다릅니다: $(($entries | ForEach-Object { $_.name }) -join ', ')" }
@@ -282,5 +298,17 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
     }
     $exeHash = (Get-Sha256Text (Join-Path $releaseDir $names.exe))
     if ($entries[0].sha256 -ne $exeHash -or $exeHash -ne $actual[0].sha256) { throw 'zip 안 exe, 따로 낸 exe, app/ClutchLink.exe가 같지 않습니다.' }
+    # 설치기 (M13 B5): 고정 컴파일러·AppId, 설치되는 파일 5개 = zip 항목 (이름·순서·해시). 설치된 exe 대조는 노트북 설치 시험이 한다
+    $inst = $info.installer
+    if (-not $inst) { throw 'release.json에 설치기 기록이 없습니다.' }
+    if ([string]$inst.compiler -ne "Inno Setup $script:InnoPin") { throw "설치기 컴파일러가 고정 판이 아닙니다: $($inst.compiler)" }
+    if ([string]$inst.appId -ne $script:InstallerAppId) { throw "설치기 AppId가 다릅니다: $($inst.appId)" }
+    $inputs = @($inst.inputs)
+    if ((($inputs | ForEach-Object { [string]$_.name }) -join '|') -ne ($script:ReleaseZipEntries -join '|')) { throw '설치기 입력이 zip 항목과 다릅니다 (이름·순서).' }
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        if ($inputs[$i].sha256 -ne $entries[$i].sha256 -or [long]$inputs[$i].size -ne [long]$entries[$i].size) { throw "설치기 입력이 zip 항목과 다릅니다: $($entries[$i].name)" }
+    }
+    $setupRecord = @($records | Where-Object { $_.name -eq $names.setup })[0]
+    if ([string]$inst.sha256 -ne [string]$setupRecord.sha256) { throw '설치기 기록의 해시가 파일 기록과 다릅니다.' }
     return $info
 }
