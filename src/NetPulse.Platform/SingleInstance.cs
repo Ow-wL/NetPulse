@@ -61,13 +61,14 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>Mutex를 얻으면 첫 실행 (이 개체를 프로세스가 끝날 때까지 쥔다). 못 얻으면 null.</summary>
-    public static SingleInstance? TryAcquire(string key)
+    /// <param name="product">뮤텍스 이름 앞부분. 기본은 지금 이름. 이관(M13 A1-4)은 이전 이름으로 옛 앱의 뮤텍스를 쥔다 (요청 받기는 하지 않는다)</param>
+    public static SingleInstance? TryAcquire(string key, string? product = null)
     {
         var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         SingleInstance? me = null;
         var thread = new Thread(() =>
         {
-            using var mutex = new Mutex(false, @"Local\" + NetPulse.Core.Product.Name + "-" + key);
+            using var mutex = new Mutex(false, @"Local\" + (product ?? NetPulse.Core.Product.Name) + "-" + key);
             bool owned;
             try { owned = mutex.WaitOne(0); }
             catch (AbandonedMutexException) { owned = true; }   // 앞 실행이 비정상 종료: 얻은 것으로 본다

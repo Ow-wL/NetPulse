@@ -1125,7 +1125,10 @@ public sealed class RecordsScreen : Screen
             stack.Children.Add(Named("records.marks.none", "이 측정에는 증상 표시가 없습니다.", Typography.Body, Ui.Brushes.Muted));
             return stack;
         }
-        bool editable = detail?.Lifecycle != RecordLifecycle.Running;
+        // 이전 이름(NetPulse)의 기록 위치는 읽기 전용 (M13 A1-8): 메모 고치기를 내지 않는다 (서비스도 막는다)
+        bool legacy = Context.Records.Items.FirstOrDefault(i => i.Key == detailKey) is { } here && Context.Memos.IsReadOnly(here.Entry.Segments);
+        bool editable = detail?.Lifecycle != RecordLifecycle.Running && !legacy;
+        if (legacy) stack.Children.Add(Named("records.marks.readonly", RecordFolderRules.ReadOnlyName + "의 기록이라 메모를 고칠 수 없습니다 (읽기 전용).", Typography.Caption, Ui.Brushes.Muted));
         foreach (var (m, i) in marks.Select((m, i) => (m, i)))
         {
             var row = new StackPanel { Spacing = Space.S1 };
@@ -1298,6 +1301,15 @@ public sealed class RecordsScreen : Screen
         }
         else
         {
+            if (result.ReadOnly)
+            {
+                // 화면이 열어 둔 칸이어도 서비스가 막았다 (M13 A1-8)
+                editing.Remove(mark.Mark); memoDrafts.Remove(mark.Mark);
+                Context.Toasts.Show(ToastKind.Warning, "메모를 고칠 수 없습니다", RecordFolderRules.ReadOnlyName + "의 기록은 읽기 전용입니다.");
+                memoState.Remove((key, mark.Mark));
+                if (Here()) Rerender();
+                return;
+            }
             memoState[(key, mark.Mark)] = "저장하지 못했습니다";
             // 다시 그리지 않고 그 칸에만 오류 (초안은 memoDrafts에 그대로): 다시 그리면 다른 칸을 고치거나 끊김 줄로 간 사용자의
             // 초점·스크롤을 빼앗았다 (G4 M7 6라운드 1. 그 전에는 초점이 사이드바로 가 오류가 안 보였다, M7 UI 시험 2차).

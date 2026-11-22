@@ -37,6 +37,11 @@ public sealed record StartupOptions
     public string? OpenRecord { get; init; }
     /// <summary>리포트 내보내기를 대화상자 없이 이 폴더로 (시험, M8 설계 2절). 같은 이름이 있으면 바꾼다 (대화상자의 덮어쓰기 확인과 같음).</summary>
     public string? ReportOut { get; init; }
+    /// <summary>
+    /// 시험 전용 (M13 설계 A1): 이 폴더를 이전 이름(NetPulse)의 사용자 폴더로 보고 이관한다. 데모 + 명시한 사용자 폴더에서만
+    /// (실제 기본 프로필의 이관은 인수 없이 기본 폴더끼리만 한다).
+    /// </summary>
+    public string? LegacyData { get; init; }
     /// <summary>시험 주입 (M8 설계 3.7·4.2): write·move(파일 쓰기 실패), leak(안전망 걸림), slow(내보내기 늦춤).</summary>
     public string? ReportFail { get; init; }
     /// <summary>측정 시작 직전에 멈춘다 (시작 중 화면)</summary>
@@ -133,6 +138,7 @@ public sealed record StartupOptions
                 "--hold-list" => o with { HoldList = true },
                 "--open-record" => o with { OpenRecord = Next() },
                 "--report-out" => o with { ReportOut = Next() },
+                "--legacy-data" => o with { LegacyData = Next() },
                 "--report-fail" => o with { ReportFail = Next() is "write" or "move" or "leak" or "slow" or "hold" or "hold-long" ? args[i] : throw new ArgumentException("write, move, leak, slow, hold, hold-long 중 하나") },
                 "--hold-start" => o with { HoldStart = true },
                 "--demo-mark" => o with { DemoMark = long.Parse(Next(), CultureInfo.InvariantCulture) },
@@ -179,7 +185,7 @@ public sealed record StartupOptions
             };
         }
         // 시험 주입은 데모 + 명시한 사용자 폴더가 둘 다 있어야 시작한다 (하나라도 없으면 거절, M10 설계 D3)
-        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout) && !o.TestInjectionAllowed)
+        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout || o.LegacyData is not null) && !o.TestInjectionAllowed)
             throw new ArgumentException("시험 주입 인수는 --demo와 --user-data를 함께 줄 때만 받습니다.");
         if (o.TestFinishBeforeLayout && !o.Start) throw new ArgumentException("--test-finish-before-layout은 --start와 함께만 받습니다.");
         if (o.LiveBalloonTest && (o.Demo is not null || Environment.GetEnvironmentVariable("NETPULSE_LIVE") != "1"))

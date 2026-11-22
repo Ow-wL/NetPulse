@@ -26,6 +26,9 @@ public sealed class SettingsScreen : Screen
     private readonly SettingToggle closeToTray, notifyDropout, notifyRecovered, notifyFinished;
     private readonly TextBlock residentNote;
     private readonly TextBlock folderText, recordsStatus;
+    private readonly TextBlock legacyText;          // 이전 이름의 기록·이어받기 상태 (M13 A1)
+    private readonly GlassButton migrationRetry;
+    private string? migrationNote;                  // [다시 시도]를 누른 뒤 글 (이번 실행 동안)
     private readonly Meter progress;
     private readonly GlassButton change, toDefault, retry, stop;
     private readonly GlassTextBox tcp0, tcp1, domain0, domain1;
@@ -107,9 +110,14 @@ public sealed class SettingsScreen : Screen
         buttons.Children.Add(toDefault);
         buttons.Children.Add(retry);
         buttons.Children.Add(stop);
+        legacyText = Fonts.Wrapped("", Typography.Caption, Ui.Brushes.Muted);
+        AutomationProperties.SetAutomationId(legacyText, "settings.records.legacy");
+        migrationRetry = new GlassButton(Ui, ButtonKind.Secondary, "settings.records.migrationretry", NetPulse.Core.Product.LegacyName + " 데이터 다시 이어받기", Icons.Refresh)
+            { HorizontalAlignment = HorizontalAlignment.Left };
+        migrationRetry.Click += (_, _) => RetryMigration();
         (records, var recordsBody) = ScreenParts.Card(Ui, "settings.records", "기록 저장 위치");
         recordsBody.Set(Stack(About("settings.records.about", "새 측정을 저장할 폴더입니다. 바꾸면 지금까지의 기록도 확인한 뒤 옮깁니다."),
-            folderText, buttons, progress, recordsStatus));
+            folderText, buttons, progress, recordsStatus, legacyText, migrationRetry));
         state = R.RecordStartup.JournalProblem is not null ? RecordsState.JournalProblem : R.RecordStartup.Interrupted ? RecordsState.Interrupted : RecordsState.Normal;
 
         // ---- 진단 기본값 ----
@@ -328,6 +336,29 @@ public sealed class SettingsScreen : Screen
         recordsStatus.Foreground = state is RecordsState.Failed or RecordsState.Conflict or RecordsState.Invalid or RecordsState.JournalProblem ? Ui.Brushes.Bad
             : state is RecordsState.Partial or RecordsState.Stopped or RecordsState.Interrupted or RecordsState.Busy or RecordsState.Leftover || !folderUsable ? Ui.Brushes.Warn : Ui.Brushes.Muted;
         recordsStatus.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RenderLegacy();
+        Context.QueueDiag();
+    }
+
+    /// <summary>이전 이름의 기록 위치(읽기 전용)와 이어받기 상태 (M13 설계 A1-7·8).</summary>
+    private void RenderLegacy()
+    {
+        var lines = new List<string>();
+        int n = Context.Host.World.ReadOnlyRecordPaths.Count;
+        if (n > 0) lines.Add(MigrationTexts.ReadOnlyFolders(n));
+        if (migrationNote is not null) lines.Add(migrationNote);
+        else if (MigrationTexts.SettingsStatus(R.Migration) is { } st) lines.Add(st);
+        legacyText.Text = string.Join(" ", lines);
+        legacyText.Visibility = lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        migrationRetry.Visibility = MigrationTexts.CanRetry(R.Migration) && migrationNote is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>[다시 시도] (A1-7): 상태를 pending으로 두고 재시작을 안내한다 (실행 중인 설정 저장소가 파일을 덮지 않게 지금은 하지 않는다).</summary>
+    private void RetryMigration()
+    {
+        bool ok = R.Migration is not null && NetPulse.Design.Settings.LegacyMigration.RequestRetry(Context.Options.UserData);
+        migrationNote = ok ? MigrationTexts.RetryRequested : MigrationTexts.RetryFailed;
+        RenderLegacy();
         Context.QueueDiag();
     }
 

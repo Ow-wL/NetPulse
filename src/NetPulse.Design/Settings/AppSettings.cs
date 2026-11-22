@@ -31,10 +31,16 @@ public sealed record MoveJournal(string Kind, string From, string To, IReadOnlyL
     public const string StepMoving = "moving";
 }
 
-/// <summary>기록 위치 (M9 설계 B3). <see cref="Folder"/>가 null이면 기본 위치(사용자 폴더의 records).</summary>
-public sealed record RecordsSettings(string? Folder, IReadOnlyList<string> ExtraFolders, MoveJournal? Move)
+/// <summary>
+/// 기록 위치 (M9 설계 B3). <see cref="Folder"/>가 null이면 기본 위치(사용자 폴더의 records).
+/// <see cref="LegacyFolders"/>는 이전 이름(NetPulse)의 기록 위치 (M13 설계 A1-8): 읽기만 한다. 쓰기·옮기기·폴더 지정에 쓰지 않는다.
+/// </summary>
+public sealed record RecordsSettings(string? Folder, IReadOnlyList<string> ExtraFolders, MoveJournal? Move, IReadOnlyList<string>? LegacyFolders = null)
 {
     public static readonly RecordsSettings Default = new(null, [], null);
+
+    /// <summary>읽기 전용 위치 (없으면 빈 목록).</summary>
+    public IReadOnlyList<string> Legacy => LegacyFolders ?? [];
 }
 
 /// <summary>진단 기본값 (M9 설계 B4). null이면 Core 기본값. 값의 뜻(IPv4·호스트 이름)은 Core가 검사한다.</summary>
@@ -118,6 +124,7 @@ public static class SettingsFormat
                 ["folder"] = s.Records.Folder,
                 ["extraFolders"] = new JsonArray(s.Records.ExtraFolders.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()),
                 ["move"] = s.Records.Move is { } m ? JournalNode(m) : null,
+                ["legacyFolders"] = new JsonArray(s.Records.Legacy.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()),
             },
             ["diagnosis"] = new JsonObject
             {
@@ -203,20 +210,28 @@ public static class SettingsFormat
             if (fv.TryGetValue<string>(out var f) && IsAbsolute(f)) folder = f;
             else repaired.Add("records.folder");
         }
-        var extra = new List<string>();
-        if (o["extraFolders"] is JsonArray a)
-        {
-            foreach (var n in a)
-            {
-                if (n is JsonValue v && v.TryGetValue<string>(out var s) && IsAbsolute(s)) { if (!extra.Contains(s, StringComparer.OrdinalIgnoreCase)) extra.Add(s); }
-                else repaired.Add("records.extraFolders[]");
-            }
-        }
-        else if (o["extraFolders"] is not null) repaired.Add("records.extraFolders");
+        var extra = Folders(o, "extraFolders", repaired);
+        // M13 A1-8: 이전 이름의 기록 위치 (읽기 전용). 칸이 없으면 빈 목록 (이관 전 파일)
+        var legacy = Folders(o, "legacyFolders", repaired);
         // 일지는 고치지 않는다: 모양이 맞으면 읽고, 아니면 null로 두되 원문은 RawRecords로 남는다 (Core가 검증해 경고·저장 금지)
         var move = o["move"] is JsonObject jo ? ParseJournal(jo) : null;
         if (o["move"] is JsonNode bad && move is null) repaired.Add("records.move");
-        return new RecordsSettings(folder, extra, move);
+        return new RecordsSettings(folder, extra, move, legacy);
+    }
+
+    private static List<string> Folders(JsonObject o, string key, List<string> repaired)
+    {
+        var list = new List<string>();
+        if (o[key] is JsonArray a)
+        {
+            foreach (var n in a)
+            {
+                if (n is JsonValue v && v.TryGetValue<string>(out var s) && IsAbsolute(s)) { if (!list.Contains(s, StringComparer.OrdinalIgnoreCase)) list.Add(s); }
+                else repaired.Add("records." + key + "[]");
+            }
+        }
+        else if (o[key] is not null) repaired.Add("records." + key);
+        return list;
     }
 
     private static DiagnosisPrefs ReadDiagnosis(JsonObject o, List<string> repaired)

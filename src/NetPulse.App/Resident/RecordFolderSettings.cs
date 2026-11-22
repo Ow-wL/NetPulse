@@ -11,14 +11,15 @@ public sealed class RecordFolderSettings(SettingsStore store) : IRecordFolderSet
     public RecordFolders Read()
     {
         var r = store.Current.Records;
-        return new RecordFolders(r.Folder, r.ExtraFolders, r.Move is { } m ? new MoveLog(m.Kind, m.From, m.To, m.Ids, m.Hashes, m.Done, m.Step) : null);
+        return new RecordFolders(r.Folder, r.ExtraFolders, r.Move is { } m ? new MoveLog(m.Kind, m.From, m.To, m.Ids, m.Hashes, m.Done, m.Step) : null, r.Legacy);
     }
 
     public bool Save(RecordFolders next)
     {
         if (!store.RecordsWritable) return false;
         var journal = next.Move is { } m ? new MoveJournal(m.Kind, m.From, m.To, m.Ids, m.Hashes, MoveJournal.StepMoving, m.Done) : null;
-        var result = store.Update(f => f with { Records = new RecordsSettings(next.Folder, next.Extra, journal) });
+        // 읽기 전용 위치(M13 A1-8)는 옮기기가 바꾸지 않는다: 기존 값을 그대로 둔다
+        var result = store.Update(f => f with { Records = f.Records with { Folder = next.Folder, ExtraFolders = next.Extra, Move = journal } });
         return result == SettingsSaveResult.Saved && store.Current.Records.Folder == next.Folder;
     }
 }
@@ -30,7 +31,9 @@ public sealed record RecordStartup(bool Interrupted, string? JournalProblem);
 
 /// <summary>설정 화면이 쓰는 상주·기록 위치 도구 (M9).</summary>
 /// <param name="TermsNotSaved">사용 조건 동의를 기록하지 못했다 (이번 실행만 기억, 홈 상단 띠로 알림, M10 A2).</param>
-public sealed record ResidentServices(RecordMoveService Moves, RecordWorkGate WorkGate, RecordStartup RecordStartup, bool TermsNotSaved = false);
+/// <param name="Migration">이전 이름의 데이터 이어받기 결과 (M13 A1). 이관 대상이 아닌 실행(데모·<c>--user-data</c>)이면 null.</param>
+public sealed record ResidentServices(RecordMoveService Moves, RecordWorkGate WorkGate, RecordStartup RecordStartup, bool TermsNotSaved = false,
+    NetPulse.Design.Settings.MigrationResult? Migration = null);
 
 /// <summary>
 /// 시험 주입 <c>--move-fail</c> (M9 설계 7.2-11): cross(다른 볼륨처럼 복사 경로), copy:&lt;id&gt;(그 기록 복사 실패),

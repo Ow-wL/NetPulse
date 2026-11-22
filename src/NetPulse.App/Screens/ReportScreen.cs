@@ -643,6 +643,14 @@ public sealed class ReportScreen : Screen
         if (!doc.Options.Masked && !await ConfirmUnmaskedAsync()) { lastAction = "unmasked-cancel"; Context.QueueDiag(); return; }
         string? path = Context.Options.ReportOut is { } outFolder ? System.IO.Path.Combine(outFolder, doc.FileName) : await PickAsync(doc.FileName);
         if (path is null || Context.IsClosing()) { lastAction = "cancel"; Context.QueueDiag(); return; }   // 취소: 아무 일도 하지 않는다
+        // 이전 이름(NetPulse)의 기록 위치에는 쓰지 않는다 (M13 A1-8: 내보내기는 다른 경로로)
+        if (RecordFolderRules.UnderAny(path, Context.Host.World.ReadOnlyRecordPaths, p => NetPulse.Platform.SingleInstance.FinalPath(p)))
+        {
+            lastAction = "readonly";
+            Context.Toasts.Show(ToastKind.Warning, "이 폴더에는 저장할 수 없습니다", RecordFolderRules.ReadOnlyName + "는 읽기 전용입니다. 다른 폴더를 고르세요.");
+            Context.QueueDiag();
+            return;
+        }
         // 기록을 옮기는 동안은 내보내지 않는다 (M9 설계 B3 출입문). 표는 내보내기 작업이 끝날 때 놓는다
         var ticket = Context.Resident.WorkGate.TryEnter();
         if (ticket is null)
