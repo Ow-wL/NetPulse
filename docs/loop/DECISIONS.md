@@ -2130,3 +2130,9 @@ Codex가 못 읽었다고 한 것: 157개 파일 전체 정독, `ProfileEditor`�
 - 배포 계약: zip 항목 6개(도움말.html 추가), 설치판도 같은 6개 설치. 시험을 뺀 빌드 사본으로 묶기·설치기·`Test-Release` 통과 확인.
 - 도움말 단추: 탐색 막대 아래(설정 밑) 동작 항목. `Environment.ProcessPath` 옆 `도움말.html`을 탐색기(파일 경로 하나만 넘김)로 열고, 없거나 못 열면 앱 안 짧은 안내 + 설명서 주소(글 선택 가능, 앱은 클립보드를 건드리지 않음). 시험 인수 `--help-dry-run`·`--help-missing`(데모 + 격리 폴더).
 - 과제 시험 기록 양식 `docs/loop/m13/task-test.md` (과제 8개, 성공 기준, 수정 전·후 표, 한계).
+
+## 2026-11-23 · M13 수정 전 과제 시험 먼저 (사용자 결정)
+
+- 사용자 답 **"Test first, then screens"**: 수정 전 과제 시험(1.0.0, `docs/loop/m13/task-test.md`)을 사용자가 노트북에서 먼저 하고, 결과를 본 뒤 U2 화면(C 홈·결과 상태·문구)과 초기 가이드(E)를 만든다 (설계 G 순서 그대로).
+- 기다리는 동안 화면과 상관없는 일: README를 ClutchLink 기준 글로 고침(그림은 U3에서 새로 찍음, 지금 그림은 이전 이름 때 화면이라고 적음), 설치 파일을 Inno Setup으로 만든다는 사실과 라이선스 언급.
+- 노트북 게이트 도구(저장소 밖 `gate-tools`)에 설치판 시험 선택(`desktop-laptop-gate.ps1 -Installer` → 요청 `installer` → 노트북 `laptop-run-gate.ps1 -Installer`가 UI 시험 뒤 `build/installer-test.ps1`)을 더했다. 결과는 zip 안 `installer-test/installer-test.json`, 요약에 통과·남은 흔적. 고치기 전 사본은 `*.bak-m12`. 노트북 쪽 두 스크립트는 게이트를 시작할 때 데스크톱이 덮어 보낸다.
