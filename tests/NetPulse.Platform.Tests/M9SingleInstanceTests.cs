@@ -201,10 +201,13 @@ public sealed class M9SingleInstanceTests : IDisposable
         var key = NewKey();
         var owner = Own(key);
         owner.Serve(_ => Task.FromResult(true));
-        await using (var silent = new System.IO.Pipes.NamedPipeClientStream(".", "NetPulse-" + key, System.IO.Pipes.PipeDirection.InOut,
+        // 파이프 이름은 앱과 같은 상수에서 (M13 이름 바꾸기에서 이 줄이 옛 이름으로 남아 연결을 끝없이 기다렸다 → 연결에 한도를 둔다)
+        await using (var silent = new System.IO.Pipes.NamedPipeClientStream(".", NetPulse.Core.Product.Name + "-" + key, System.IO.Pipes.PipeDirection.InOut,
             System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly))
         {
-            await silent.ConnectAsync(TestContext.Current.CancellationToken);
+            using var connectLimit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            connectLimit.CancelAfter(TimeSpan.FromSeconds(10));
+            await silent.ConnectAsync(connectLimit.Token);
             await silent.WriteAsync(System.Text.Encoding.UTF8.GetBytes("open" + (char)10), TestContext.Current.CancellationToken);
             await silent.FlushAsync(TestContext.Current.CancellationToken);
             // 답을 읽지 않고 붙잡고 있는 동안 다른 요청

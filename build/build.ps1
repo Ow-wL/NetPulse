@@ -167,6 +167,18 @@ try {
     Write-Host "빌드 성공: artifacts/$short (evidence: $($manifest.evidence))"
 }
 catch {
-    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+    # 실패해도 단계 로그는 남긴다 (M13 노트북 중간 확인: 시험 시간 초과의 원인을 볼 로그가 임시 폴더와 함께 지워졌다).
+    # 증거가 아니므로 artifacts/.failed-logs-<SHA 앞 10자리>/ 에 로그 파일만 (산출물·TRX 원본 경로는 옮기지 않음)
+    if (Test-Path $work) {
+        $keep = Join-Path $artifactsRoot ".failed-logs-$short"
+        try {
+            if (Test-Path $keep) { Remove-Item -Recurse -Force $keep }
+            New-Item -ItemType Directory -Force $keep | Out-Null
+            Get-ChildItem $work -File -Filter '*.log*' | Copy-Item -Destination $keep
+            Get-ChildItem (Join-Path $work 'tests') -Recurse -File -Filter '*.trx' -ErrorAction SilentlyContinue | Copy-Item -Destination $keep
+            Write-Host "실패한 빌드의 단계 로그: artifacts/.failed-logs-$short"
+        } catch { Write-Warning "단계 로그를 남기지 못했습니다: $($_.Exception.Message)" }
+        Remove-Item -Recurse -Force $work
+    }
     throw
 }
