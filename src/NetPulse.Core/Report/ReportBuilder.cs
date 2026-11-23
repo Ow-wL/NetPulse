@@ -516,7 +516,7 @@ public static class ReportBuilder
                 new("분석기 버전", ReportRun.Gen(a.AnalyzerVersion.ToString(CultureInfo.InvariantCulture)), "condition.analyzer"),
                 new("리포트를 만든 앱", ReportRun.Gen(Product.Name + " " + input.AppVersion), "condition.reportApp"),
                 new("만든 시각", ReportRun.Gen(ReportTexts.DateTime(input.CreatedAt, header.UtcOffsetMinutes)), "condition.created"),
-                new("가리기", ReportRun.Gen(options.Masked ? "켬 (통신사에 보낼 때)" : "끔 (내가 볼 때)"), "condition.masking"),
+                new("가리기", ReportRun.Gen(options.Masked ? "켬 (다른 사람에게 보낼 때: 통신사·게임 고객지원 등)" : "끔 (내가 볼 때)"), "condition.masking"),
             ]));
             foreach (var n in damage) blocks.Add(new ReportParagraph(n, ParagraphKind.Warning));
             return blocks;

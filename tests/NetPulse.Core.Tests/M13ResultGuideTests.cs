@@ -134,6 +134,26 @@ public sealed class M13ResultGuideTests
         Assert.Contains(g.Checks, c => c.Id == "longer");
     }
 
+    [Fact]
+    public void IspSummaryHasObservationsAndAQuestionButNoAddressesOrBlame()
+    {
+        var rounds = M7RecordViewTests.Build(Ok(150), Ok(60) + Lost(15) + Ok(75), Ok(60) + Lost(15) + Ok(75));
+        var events = Routes().ToArray();
+        var record = new MeasurementRecord(RecordStatus.Ok, null, Header(), rounds, [], events, null, EndReason.Completed,
+            new DamageCounts(0, 0, 0, 0, 0, 0, 0, 0, 0), [], null, null);
+        var analysis = MeasurementAnalysis.Analyze(record.Header!, record.Rounds, record.Gaps, record.Events, record.Summary);
+        var guide = ResultGuide.For(record, analysis)!;
+        Assert.True(guide.SuggestIsp);
+        var text = IspSummary.Text(record, analysis, guide);
+        Assert.Contains("공유기는 응답했고", text);
+        Assert.Contains("13:21:00", text);                       // 끊긴 시각 (기록 시간대)
+        Assert.Contains("점검해 주실 수 있을까요?", text);
+        Assert.Contains("(직접 적어 주세요)", text);
+        foreach (var leak in new[] { "192.0.2.254", "198.51.100.1", "203.0.113.1", "A사", "B사" }) Assert.DoesNotContain(leak, text);
+        foreach (var blame in new[] { "통신사 장애", "통신사 문제", "고장", "탓" }) Assert.DoesNotContain(blame, text);
+        Assert.Equal(["KT", "SK브로드밴드", "LG U+"], IspSummary.Contacts.Select(c => c.Company).ToArray());
+    }
+
     [Theory]
     [InlineData(0, "0초")]
     [InlineData(59_999, "59초")]

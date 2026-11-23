@@ -84,7 +84,7 @@ public sealed class ReportScreen : Screen
         Grid.SetColumn(nextButton, 2);
         pickRow.Children.Add(nextButton);
 
-        maskChoice = new SegmentedChoice(Ui, "report.mask", "가리기", [("masked", "통신사에 보낼 때 (가리기)"), ("unmasked", "가리지 않음 (내가 볼 때)")], "masked");
+        maskChoice = new SegmentedChoice(Ui, "report.mask", "가리기", [("masked", "다른 사람에게 보낼 때 (가리기)"), ("unmasked", "가리지 않음 (내가 볼 때)")], "masked");
         // 가리기를 켜면 메모 넣기를 끈다 (가린 리포트에는 메모를 넣지 않음, 메모 넣기 스위치도 막는다)
         maskChoice.Changed += v => SetOptions(v == "masked" ? options with { Masked = true, IncludeMemos = false } : options with { Masked = false });
         detailsChoice = new SegmentedChoice(Ui, "report.details", "끊김 상세", [("0", "없음"), ("3", "3개"), ("5", "5개"), ("10", "10개")], "5");
@@ -121,8 +121,15 @@ public sealed class ReportScreen : Screen
         previewStack.Children.Add(paperGroup);
         previewCard.Children.Add(previewStack);
 
+        // 통신사에 문의할 때 (M13 설계 C2, 과제 시험 5): 리포트가 만들어지면 채운다
+        ispBody = new StackPanel { Spacing = Space.S3 };
+        ispCard = new GroupPanel("report.isp", "통신사에 문의할 때");
+        ispCard.Children.Add(Ui.Glass.Surface(GlassLevel.Content, ispBody, Radius.Outer, new Thickness(Space.S6)));
+        ispCard.Visibility = Visibility.Collapsed;
+
         content.Children.Add(noticeArea);
         content.Children.Add(optionsCard);
+        content.Children.Add(ispCard);
         content.Children.Add(statusArea);
         content.Children.Add(body);
         // 미리 보기 카드는 몸통에 늘 둔다 (보이기만 바꿈): 상태가 바뀔 때마다 수천 요소의 종이 면을 빼고 다시 넣으면 한 프레임이 100 ms를 넘었다 (M8 bench)
@@ -295,6 +302,67 @@ public sealed class ReportScreen : Screen
 
     private bool IsLatest(ReportRequest r) => requests.Latest?.Number == r.Number;
 
+    private readonly GroupPanel ispCard;
+    private readonly StackPanel ispBody;
+    private string? ispText;   // 진단 값 (UI 시험)
+
+    /// <summary>
+    /// 통신사에 문의할 때 쓸 요약 (M13 설계 C2). 인터넷 쪽에서 여러 대상이 함께 응답하지 않은 일이 관측됐을 때만 요약을 내고,
+    /// 아니면 통신사에 묻기 전에 결과 요약의 다음 확인을 먼저 권한다 (원인을 못 가렸으면 통신사 지목부터 하지 않음).
+    /// </summary>
+    private void SetIsp(ResultGuideView? guide, string? text)
+    {
+        ispText = text;
+        ispBody.Children.Clear();
+        if (guide is null) { ispCard.Visibility = Visibility.Collapsed; return; }
+        ispCard.Visibility = Visibility.Visible;
+        if (text is null)
+        {
+            ispBody.Children.Add(Named("report.isp.none", "이 측정에서는 공유기가 응답하는 동안 인터넷 쪽 대상들이 함께 응답하지 않은 일이 관측되지 않았습니다. "
+                + "통신사에 문의하기 전에 기록 화면의 \"요약과 다음에 해 볼 것\"을 먼저 확인해 보세요.", Typography.Body, Ui.Brushes.Ink));
+            Context.QueueDiag();
+            return;
+        }
+        ispBody.Children.Add(Named("report.isp.how", "고객센터에 전화하거나 홈페이지의 고장 신고·문의에 아래 요약을 읽거나 붙여 넣으세요. "
+            + "요청하면 내보낸 리포트 파일을 함께 보낼 수 있습니다. 이 요약은 관측한 것이고, 원인이 통신사 쪽이라고 정하지는 않습니다.", Typography.Body, Ui.Brushes.Ink));
+        var summary = Fonts.Wrapped(text, Typography.Body, Ui.Brushes.Ink);
+        summary.IsTextSelectionEnabled = true;
+        AutomationProperties.SetAutomationId(summary, "report.isp.text");
+        AutomationProperties.SetName(summary, text);
+        ispBody.Children.Add(summary);
+        var copy = new GlassButton(Ui, ButtonKind.Secondary, "report.isp.copy", "요약 복사", Icons.Check) { HorizontalAlignment = HorizontalAlignment.Left };
+        copy.Click += (_, _) => CopyIsp(text);
+        ispBody.Children.Add(copy);
+        var contacts = string.Join(" · ", IspSummary.Contacts.Select(c => $"{c.Company} {c.Number}" + (c.Note.Length > 0 ? $" ({c.Note})" : "")));
+        ispBody.Children.Add(Named("report.isp.contacts", $"인터넷 고객센터: {contacts}. 번호는 {IspSummary.CheckedOn}에 각 회사 고객지원 페이지에서 확인했습니다. 계약한 회사의 안내를 따르세요.",
+            Typography.Caption, Ui.Brushes.Muted));
+        Context.QueueDiag();
+    }
+
+    private static TextBlock Named(string id, string text, TypeStyle style, Microsoft.UI.Xaml.Media.Brush brush)
+    {
+        var t = Fonts.Wrapped(text, style, brush);
+        AutomationProperties.SetAutomationId(t, id);
+        AutomationProperties.SetName(t, text);
+        return t;
+    }
+
+    private void CopyIsp(string text)
+    {
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(text);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+            Context.Toasts.Show(ToastKind.Success, "요약을 복사했습니다", "문의창에 붙여 넣으세요. 주소·네트워크 이름은 넣지 않았습니다.");
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Context.Toasts.Show(ToastKind.Error, "복사하지 못했습니다", "다른 프로그램이 클립보드를 쓰고 있을 수 있습니다. 글을 직접 골라 복사하세요.");
+        }
+    }
+
     private void Request()
     {
         if (key is null) return;
@@ -341,7 +409,16 @@ public sealed class ReportScreen : Screen
                 IReadOnlyList<NetPulse.Core.Diagnostics.StoredDiagnosis> diags = req.Options.IncludeDiagnoses ? store.List().Items.Select(x => x.Stored).ToArray() : [];
                 return ReportBuilder.Build(new ReportInput(req.Key, req.Stamp, opened.Record, opened.Analysis, opened.Lifecycle, diags, req.Options, now, version));
             });
-            if (doc is not null) requests.Complete(req, doc);
+            if (doc is not null)
+            {
+                requests.Complete(req, doc);
+                var (gv, text) = await Task.Run(() =>
+                {
+                    var g = ResultGuide.For(opened.Record, opened.Analysis);
+                    return (g, g is { SuggestIsp: true } ? IspSummary.Text(opened.Record, opened.Analysis, g) : null);
+                });
+                if (IsLatest(req)) SetIsp(gv, text);
+            }
         }
         catch (ReportException ex) { requests.Fail(req, ex.Error); }
         catch (Exception ex)
@@ -795,6 +872,7 @@ public sealed class ReportScreen : Screen
             index = list.ToList().FindIndex(i => i.Key == key),
             id = item?.Entry.Id,
             state = requests.State.ToString(),
+            isp = ispCard.Visibility != Visibility.Visible ? null : ispText is null ? "none" : "summary",   // M13 C2 통신사 문의 요약
             masked = options.Masked, memos = options.IncludeMemos, diagnoses = options.IncludeDiagnoses, details = options.EpisodeDetails,
             published = doc is null ? null : new
             {
