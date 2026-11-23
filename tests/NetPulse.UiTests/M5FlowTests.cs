@@ -47,7 +47,7 @@ public sealed class M5FlowTests
 
                 // 2. 대상 고치기: 외부 대상 이름과 측정 시간 (R1 경로) → 저장하면 첫 실행으로 돌아옴
                 app.Invoke("firstrun.edit"); actions++;
-                app.WaitDiag(Screen, s => s == "profile", "측정 구성 편집");
+                app.WaitDiag(Screen, s => s == "profile", "측정 설정 편집");
                 app.SetText("profile.target.1.name", "예시 외부 A"); actions++;
                 app.SetText("profile.minutes", "3"); actions++;
                 app.WaitDiag(d => d.GetProperty("screenDiag").GetProperty("saveEnabled").GetBoolean(), b => b, "저장 켜짐");
@@ -59,7 +59,7 @@ public sealed class M5FlowTests
                 app.Invoke("firstrun.start"); actions++;
                 app.WaitDiag(d => (Screen(d), Host(d)), s => s == ("measure", "Measuring"), "측정 시작");
 
-                // 4. 100회차 이후 증상 표시 + 메모
+                // 4. 100회차 이후 렉 순간 표시 + 메모
                 app.WaitDiag(Rounds, r => r >= 100, "100회차");
                 app.Invoke("measure.mark"); actions++;
                 app.WaitDiag(d => d.GetProperty("screenDiag").GetProperty("memoOpen").GetBoolean(), o => o, "메모 패널");
@@ -74,7 +74,7 @@ public sealed class M5FlowTests
                 string timeline = M5Fixtures.Str(during, "screenDiag", "timeline");
                 Assert.Contains("외부 응답 없음 1번", timeline);
                 Assert.Contains("이어지는 중", timeline);
-                Assert.Contains("증상 표시 1개", timeline);
+                Assert.Contains("렉 순간 표시 1개", timeline);
                 Assert.Equal("LocalToInternet", M5Fixtures.Str(during, "map", "candidate"));
                 string session = M5Fixtures.Str(during, "session");
                 var stampRounds = during.GetProperty("analysis").GetProperty("Rounds").GetInt32();
@@ -124,7 +124,7 @@ public sealed class M5FlowTests
                 again.Select("nav.measure");
                 again.WaitDiag(Screen, s => s == "measure", "측정");
                 again.Invoke("measure.config");
-                again.WaitDiag(Screen, s => s == "profile", "측정 구성");
+                again.WaitDiag(Screen, s => s == "profile", "측정 설정");
                 Assert.Equal("예시 외부 A", Value(again, "profile.target.1.name"));
                 Assert.Equal(0, again.Close());
             }
@@ -172,7 +172,7 @@ public sealed class M5FlowTests
         {
             using (var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "profile"))
             {
-                app.WaitDiag(Screen, s => s == "profile", "측정 구성");
+                app.WaitDiag(Screen, s => s == "profile", "측정 설정");
                 Assert.False(app.Diag().GetProperty("screenDiag").GetProperty("dirty").GetBoolean());   // 바꾸기 전에는 변경 없음
                 app.SetText("profile.target.1.address", "300.1.1");
                 var d = app.WaitDiag(x => x.GetProperty("screenDiag"), s => s.GetProperty("errors").EnumerateArray().Any(e => e.GetString() == "profile.target.1.address"), "주소 오류");

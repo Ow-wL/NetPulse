@@ -47,7 +47,7 @@ public static class MigrationTexts
     {
         var items = new List<string>();
         if (r.Copied.Contains("settings")) items.Add("설정");
-        if (r.Copied.Contains("profiles")) items.Add("측정 구성");
+        if (r.Copied.Contains("profiles")) items.Add("측정 설정");
         if (r.Copied.Contains("diagnoses")) items.Add($"진단 기록 {r.DiagnosesCopied}개");
         string text = items.Count > 0 ? $"{Legacy}에서 이어받았습니다: {string.Join(", ", items)}." : $"{Legacy}에서 이어받을 설정이 없었습니다.";
         if (r.Linked > 0) text += $" 옛 기록 {r.Linked}곳은 기록 화면에서 읽기 전용으로 볼 수 있습니다.";

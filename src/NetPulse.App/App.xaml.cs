@@ -177,7 +177,7 @@ public partial class App : Application
             var scenario = Scenario.Load(ResolveScenario(demo));
             var timeBase = new DemoTimeBase(scenario.StartAt ?? DateTimeOffset.Now, options.DemoSpeed);
             // 데모의 대체 위치도 사용자 폴더 안에 둔다 (공용 임시 폴더면 다른 실행의 데모 기록이 최근 측정에 섞인다)
-            // 재현 인수 --demo-mark: 시간축이 정확히 그 회차일 때 증상 표시 + 메모 (실제 버튼과 같은 호스트 경로).
+            // 재현 인수 --demo-mark: 시간축이 정확히 그 회차일 때 렉 순간 표시 + 메모 (실제 버튼과 같은 호스트 경로).
             // 화면 쪽 알림에서 누르면 600배속에서는 이미 멈춤 회차까지 지나 있었다
             (long, Action)? mark = options.DemoMark is long m ? (m, MarkForReplay) : null;
             world = new DemoAppWorld(new DemoWorld(scenario, timeBase), options.UserData, new DemoRunRules(options.DemoHold, options.DemoSpeedAfter, mark),

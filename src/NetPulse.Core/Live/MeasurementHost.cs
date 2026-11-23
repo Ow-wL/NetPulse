@@ -14,7 +14,7 @@ namespace NetPulse.Core.Live;
 /// <summary>측정 수명 (M5 설계 4.4).</summary>
 public enum HostState { NoProfile, Idle, Starting, Measuring, Stopping }
 
-/// <summary>증상 표시 하나의 화면 값: 메모와 쓰기 상태.</summary>
+/// <summary>렉 순간 표시 하나의 화면 값: 메모와 쓰기 상태.</summary>
 public sealed record SymptomView(string Mark, long AtMs, DateTimeOffset Wall, string? Memo, EventWriteState State, bool Truncated);
 
 /// <summary>끝난 측정: 결과와 기록을 다시 읽은 확정 분석.</summary>
@@ -133,7 +133,7 @@ public sealed class MeasurementHost : IAsyncDisposable
 
     public IAppWorld World => world;
     public ProfileLoadStatus LoadStatus { get; }
-    /// <summary>읽지 못한 측정 구성 파일을 옮겨 둔 곳 (첫 실행 안내에서 알림).</summary>
+    /// <summary>읽지 못한 측정 설정 파일을 옮겨 둔 곳 (첫 실행 안내에서 알림).</summary>
     public string? MovedTo { get; }
     public ProfileSet? Profiles { get { lock (gate) return profiles; } }
     public Profile? CurrentProfile { get { lock (gate) return Current(profiles); } }
@@ -169,7 +169,7 @@ public sealed class MeasurementHost : IAsyncDisposable
     private static Profile? Current(ProfileSet? set) =>
         set is null ? null : set.Profiles.FirstOrDefault(p => p.Id == set.LastUsedId) ?? set.Profiles.FirstOrDefault();
 
-    // ---------------- 측정 구성 ----------------
+    // ---------------- 측정 설정 ----------------
 
     public async Task<DetectionResult> DetectAsync(CancellationToken cancellationToken)
     {
@@ -178,7 +178,7 @@ public sealed class MeasurementHost : IAsyncDisposable
         return r;
     }
 
-    /// <summary>측정 구성 저장 (검증 오류면 예외). 측정 중에는 바꾸지 않는다.</summary>
+    /// <summary>측정 설정 저장 (검증 오류면 예외). 측정 중에는 바꾸지 않는다.</summary>
     public void SaveProfiles(ProfileSet set)
     {
         lock (gate)
@@ -221,7 +221,7 @@ public sealed class MeasurementHost : IAsyncDisposable
         lock (gate)
         {
             if (state is not (HostState.Idle) || startsBlocked) return false;
-            profile = Current(profiles) ?? throw new InvalidOperationException("측정 구성이 없습니다.");
+            profile = Current(profiles) ?? throw new InvalidOperationException("측정 설정이 없습니다.");
             state = HostState.Starting;
             startError = null;
             finished = null;
@@ -314,7 +314,7 @@ public sealed class MeasurementHost : IAsyncDisposable
         Finished?.Invoke(done);
     }
 
-    // ---------------- 증상 표시·메모 ----------------
+    // ---------------- 렉 순간 표시·메모 ----------------
 
     public SymptomTicket? MarkSymptom(string? memo = null)
     {

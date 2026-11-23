@@ -52,7 +52,7 @@ public static class HelpLauncher
             ? "도움말 파일(도움말.html)을 찾지 못했습니다. exe 하나만 옮겨 쓰면 이 파일이 없습니다. zip이나 설치판에는 들어 있습니다."
             : "도움말 파일을 열지 못했습니다.", Typography.Caption, ui.Brushes.Muted);
         Line("help.fallback.quick", "지금 인터넷이 이상하면: 진단 → [빠른 진단 시작] (보통 1분 안).", Typography.Body, ui.Brushes.Ink);
-        Line("help.fallback.record", "게임 중에 가끔 렉·끊김이 오면: 측정 → [측정 시작], 렉을 느낄 때 [증상 표시].", Typography.Body, ui.Brushes.Ink);
+        Line("help.fallback.record", "게임 중에 가끔 렉·끊김이 오면: 측정 → [측정 시작], 렉을 느낄 때 [렉 순간 표시].", Typography.Body, ui.Brushes.Ink);
         Line("help.fallback.report", "끊긴 기록을 보내려면: 리포트 → 측정 고르기 → [내보내기] (기본으로 주소를 가림).", Typography.Body, ui.Brushes.Ink);
         Line("help.fallback.limit", "게임별 점검은 아직 없습니다. 공유기와 인터넷 쪽 대상까지의 응답을 1초마다 잽니다 (게임 서버는 재지 않음).", Typography.Body, ui.Brushes.Ink);
         var url = Fonts.Wrapped("설명서: " + GuideUrl, Typography.Caption, ui.Brushes.Muted);

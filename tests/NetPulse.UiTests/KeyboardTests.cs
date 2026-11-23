@@ -39,7 +39,7 @@ public sealed class KeyboardTests
 
     private const ushort Control = 0x11, KeyM = 0x4D;
 
-    /// <summary>Ctrl+M (증상 표시 단축키, M5). 보낼 때마다 전경 확인은 Press와 같다.</summary>
+    /// <summary>Ctrl+M (렉 순간 표시 단축키, M5). 보낼 때마다 전경 확인은 Press와 같다.</summary>
     private static void PressCtrlM(AppDriver app)
     {
         var fg = Native.GetForegroundWindow();
@@ -114,7 +114,7 @@ public sealed class KeyboardTests
     [Fact]
     public void KeyboardAloneStartsMarksWithAMemoAndStops()
     {
-        // M5 설계 4.9: 첫 측정 시작·증상 표시(Ctrl+M)·메모 저장(Enter)·중지를 키보드만으로
+        // M5 설계 4.9: 첫 측정 시작·렉 순간 표시(Ctrl+M)·메모 저장(Enter)·중지를 키보드만으로
         var userData = AppDriver.NewUserData();
         try
         {
@@ -131,7 +131,7 @@ public sealed class KeyboardTests
             foreach (var ch in "keyboard") Press(app, (ushort)char.ToUpperInvariant(ch));
             Press(app, Enter);
             app.WaitDiag(d => d.GetProperty("marks").EnumerateArray().Any(m => (m.GetProperty("Memo").GetString() ?? "").Length > 0), b => b, "메모 저장 (Enter)");
-            Assert.Equal("measure.mark", Focused(app));   // 저장 뒤 초점은 증상 표시 버튼으로
+            Assert.Equal("measure.mark", Focused(app));   // 저장 뒤 초점은 렉 순간 표시 버튼으로
             for (int i = 0; i < 10 && Focused(app) != "measure.stop"; i++) PressShiftTab(app);
             Assert.Equal("measure.stop", Focused(app));
             Press(app, Enter);
@@ -463,7 +463,7 @@ public sealed class KeyboardTests
         finally { AppDriver.DeleteUserData(userData); }
     }
 
-    /// <summary>M9 C1 키보드: 트레이 메뉴(Win32 팝업)는 Esc로 닫히고, 화살표로 "증상 표시"에 가서 Enter로 고른다.</summary>
+    /// <summary>M9 C1 키보드: 트레이 메뉴(Win32 팝업)는 Esc로 닫히고, 화살표로 "렉 순간 표시"에 가서 Enter로 고른다.</summary>
     [Fact]
     public void TrayMenuWorksWithTheKeyboard()
     {
@@ -485,10 +485,10 @@ public sealed class KeyboardTests
             app.PostTray(AppDriver.WmContextMenu);
             AppDriver.WaitFor(() => app.TrayMenuItems(), i => i.Count >= 3, "다시 메뉴");
             string Highlighted() { try { return AutomationElement.FocusedElement?.Current.Name ?? ""; } catch (ElementNotAvailableException) { return ""; } }
-            for (int i = 0; i < 5 && Highlighted() != "증상 표시"; i++) Press(app, Down);
-            Assert.Equal("증상 표시", Highlighted());
+            for (int i = 0; i < 5 && Highlighted() != "렉 순간 표시"; i++) Press(app, Down);
+            Assert.Equal("렉 순간 표시", Highlighted());
             Press(app, Enter);
-            app.WaitDiag(d => d.GetProperty("marks").GetArrayLength(), n => n == 1, "증상 표시 (Enter)");
+            app.WaitDiag(d => d.GetProperty("marks").GetArrayLength(), n => n == 1, "렉 순간 표시 (Enter)");
             Assert.Equal((0, 0), app.Exit());
         }
         finally { AppDriver.DeleteUserData(userData); }

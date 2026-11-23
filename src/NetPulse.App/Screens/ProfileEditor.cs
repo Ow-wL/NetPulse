@@ -12,7 +12,7 @@ using NetPulse.Design.Tokens;
 namespace NetPulse.App.Screens;
 
 /// <summary>
-/// 측정 구성 편집 (M5 설계 4.5, R1). 모든 변경은 초안이다: [저장]은 검증 오류가 0일 때만 켜지고, [취소]는 초안을 버린다
+/// 측정 설정 편집 (M5 설계 4.5, R1). 모든 변경은 초안이다: [저장]은 검증 오류가 0일 때만 켜지고, [취소]는 초안을 버린다
 /// (그래서 삭제도 저장 전에는 되돌릴 수 있어 확인을 묻지 않는다). 측정 중에는 읽기 전용.
 /// 측정 방식은 대상마다 ICMP(Ping) 또는 TCP(포트) (M9 설계 B5, N10). 새 대상 ID는 자동.
 /// </summary>
@@ -63,7 +63,7 @@ public sealed class ProfileEditor : Screen
         back.Click += (_, _) => Leave(back);
         cancel.Click += (_, _) => { Load(); Rebuild(); };
         save.Click += (_, _) => Save();
-        header = new PageHeader(Ui, "profile.header", "측정 구성", "대상과 측정 구성", back, cancel, save);
+        header = new PageHeader(Ui, "profile.header", "측정 설정", "대상과 측정 설정", back, cancel, save);
         Children.Add(header);
         scroll = new ScrollViewer { Content = content, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, Space.S3, Space.S5) };
         AutomationProperties.SetAutomationId(scroll, "profile.scroll");
@@ -127,7 +127,7 @@ public sealed class ProfileEditor : Screen
     private static Dictionary<string, string> FieldErrors(DraftProfile d)
     {
         var e = new Dictionary<string, string>();
-        if (d.Name.Trim().Length == 0) e["profile.name"] = "측정 구성 이름을 적어 주세요.";
+        if (d.Name.Trim().Length == 0) e["profile.name"] = "측정 설정 이름을 적어 주세요.";
         if (!int.TryParse(d.Minutes.Trim(), out var m) || m < Profile.MinDuration.TotalMinutes || m > Profile.MaxDuration.TotalMinutes) e["profile.minutes"] = "1~720 사이의 분을 적어 주세요.";
         if (!int.TryParse(d.TimeoutMs.Trim(), out var t) || t < Profile.MinTimeout.TotalMilliseconds || t > Profile.MaxTimeout.TotalMilliseconds) e["profile.timeout"] = "200~900 ms 사이로 적어 주세요.";
         for (int i = 0; i < d.Targets.Count; i++)
@@ -211,7 +211,7 @@ public sealed class ProfileEditor : Screen
             };
             row.Children.Add(b);
         }
-        var add = new GlassButton(Ui, ButtonKind.Ghost, "profile.add", "새 측정 구성", Icons.Plus);
+        var add = new GlassButton(Ui, ButtonKind.Ghost, "profile.add", "새 측정 설정", Icons.Plus);
         add.Click += (_, _) =>
         {
             var copy = ToDraft(Build(Current) ?? new Profile(NewProfileId(), "", [], Profile.DefaultTimeout, Profile.DefaultDuration, ExpectedConnection.Any));
@@ -222,7 +222,7 @@ public sealed class ProfileEditor : Screen
             dirty = true;
             Rebuild();
         };
-        var remove = new GlassButton(Ui, ButtonKind.Ghost, "profile.remove", "이 측정 구성 삭제", Icons.Trash) { IsEnabled = profiles.Count > 1 && !locked };
+        var remove = new GlassButton(Ui, ButtonKind.Ghost, "profile.remove", "이 측정 설정 삭제", Icons.Trash) { IsEnabled = profiles.Count > 1 && !locked };
         remove.Click += (_, _) =>
         {
             profiles.RemoveAll(p => p.Id == currentId);
@@ -233,7 +233,7 @@ public sealed class ProfileEditor : Screen
         add.IsEnabled = !locked;
         row.Children.Add(add);
         row.Children.Add(remove);
-        var panel = new GroupPanel("profile.list", "측정 구성");
+        var panel = new GroupPanel("profile.list", "측정 설정");
         panel.Children.Add(row);
         return panel;
     }
@@ -250,7 +250,7 @@ public sealed class ProfileEditor : Screen
 
     private GlassTextBox Field(string id, string label, string value, double width, Action<string> set, string? placeholder = null)
     {
-        // 폭이 정해진 칸은 왼쪽에 붙인다 (세로 목록에서 가운데로 가 "측정 구성 이름" 칸이 다른 칸과 어긋났다, M11 C3)
+        // 폭이 정해진 칸은 왼쪽에 붙인다 (세로 목록에서 가운데로 가 "측정 설정 이름" 칸이 다른 칸과 어긋났다, M11 C3)
         var f = new GlassTextBox(Ui, id, label, value, placeholder, width) { HorizontalAlignment = HorizontalAlignment.Left };
         f.Box.IsReadOnly = locked;
         // 글 상자는 처음 그려질 때도 바뀜 알림을 낸다: 값이 실제로 바뀐 때만 초안을 바꾼다 (변경 없이 "저장하지 않은 변경"이 되던 문제)
@@ -270,7 +270,7 @@ public sealed class ProfileEditor : Screen
     {
         var d = Current;
         var stack = new StackPanel { Spacing = Space.S4 };
-        stack.Children.Add(Field("profile.name", "측정 구성 이름", d.Name, Size.FieldL, v => d.Name = v));
+        stack.Children.Add(Field("profile.name", "측정 설정 이름", d.Name, Size.FieldL, v => d.Name = v));
         var minutesRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S2 };
         var minutes = Field("profile.minutes", "측정 시간 (분)", d.Minutes, Size.FieldS, v => d.Minutes = v);
         minutesRow.Children.Add(minutes);
@@ -295,7 +295,7 @@ public sealed class ProfileEditor : Screen
         adv.Unchecked += (_, _) => { advanced = false; timeout.Visibility = Visibility.Collapsed; };
         stack.Children.Add(adv);
         stack.Children.Add(timeout);
-        var (card, body) = ScreenParts.Card(Ui, "profile.card", "측정 구성", null);
+        var (card, body) = ScreenParts.Card(Ui, "profile.card", "측정 설정", null);
         body.Set(stack);
         return card;
     }
@@ -418,13 +418,13 @@ public sealed class ProfileEditor : Screen
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Context.Toasts.Show(ToastKind.Error, "측정 구성을 저장하지 못했습니다", ex.Message);
+            Context.Toasts.Show(ToastKind.Error, "측정 설정을 저장하지 못했습니다", ex.Message);
             return;
         }
         dirty = false;
         Seed = null;
         Context.Log.Write("profileSaved", new { profiles = built.Length, targets = built.Sum(b => b!.Targets.Count) });
-        Context.Toasts.Show(ToastKind.Success, "측정 구성을 저장했습니다", "다음 측정부터 이 구성으로 측정합니다.");
+        Context.Toasts.Show(ToastKind.Success, "측정 설정을 저장했습니다", "다음 측정부터 이 구성으로 측정합니다.");
         Revalidate();
         if (ReturnTo == "firstrun") Go();
     }

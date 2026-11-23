@@ -29,7 +29,7 @@ public static class ReportTexts
 
     public const string UnmaskedNote = "가리지 않은 리포트입니다. 대상 이름·주소, 사업자 이름, 네트워크 어댑터 이름, 측정 ID가 그대로 들어 있습니다. 다른 사람에게 보낼 때는 가린 리포트를 만드세요.";
 
-    public const string MaskedNoMemos = "가린 리포트에는 증상 메모를 넣지 않습니다 (자유 글 속 식별 정보를 다 가릴 수 없어서). 메모는 가리기를 끈 리포트에서 넣을 수 있습니다.";
+    public const string MaskedNoMemos = "가린 리포트에는 렉 순간 메모를 넣지 않습니다 (자유 글 속 식별 정보를 다 가릴 수 없어서). 메모는 가리기를 끈 리포트에서 넣을 수 있습니다.";
 
     public const string Masked = "[가림]";
 
@@ -47,7 +47,7 @@ public static class ReportTexts
         "episodes" => "끊김 목록",
         "evidence" => "관측 근거",
         "details" => "끊김 상세",
-        "marks" => "증상 표시와 메모",
+        "marks" => "렉 순간 표시와 메모",
         "diagnoses" => "측정 중 진단",
         _ => "측정 조건",
     };

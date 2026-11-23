@@ -816,8 +816,8 @@ public sealed class RecordsScreen : Screen
         var (episodeCard, episodeBody) = ScreenParts.Card(Ui, "records.detail.episodes", "끊김 목록", v.Episodes.Count == 0 ? null : $"{v.Episodes.Count}번 · 줄을 펼치면 주변 회차가 보입니다");
         episodeBody.Set(episodes, v.Episodes.Count == 0 ? "empty" : "normal");
 
-        // 증상 표시와 메모
-        var (marksCard, marksBody) = ScreenParts.Card(Ui, "records.detail.marks", "증상 표시와 메모");
+        // 렉 순간 표시와 메모
+        var (marksCard, marksBody) = ScreenParts.Card(Ui, "records.detail.marks", "렉 순간 표시와 메모");
         RenderProfile.Time("records.detail.marks", () => marksBody.Set(MarksPanel(r, h, label), "normal"));
 
         // 이 측정 중 진단
@@ -968,7 +968,7 @@ public sealed class RecordsScreen : Screen
         long nowMs = EndMs(detail);
         var (from, to) = view.Window(nowMs);
         var label = ScreenParts.TimeLabel(h.StartedAt, Context.Now);
-        // 창과 무관한 부분(증상 표시·링크 끊김·띠·회차 대표값)은 기록마다 한 번만 구한다. 보통은 상세를 열 때 백그라운드에서
+        // 창과 무관한 부분(렉 순간 표시·링크 끊김·띠·회차 대표값)은 기록마다 한 번만 구한다. 보통은 상세를 열 때 백그라운드에서
         // 미리 구해 둔다 (M7 UI 시험 1차: 12시간 기록에서 그릴 때마다 4만 회차를 다시 구해 프레임 예산을 넘김)
         if (!ReferenceEquals(timelineData?.For, detail))
         {
@@ -1022,7 +1022,7 @@ public sealed class RecordsScreen : Screen
         }
     }
 
-    /// <summary>범례: 줄을 넘기는 공용 범례 (150%에서 "증상 표시"가 잘렸다, M11 C3) + Wi‑Fi 신호 항목 (M12 설계 C).</summary>
+    /// <summary>범례: 줄을 넘기는 공용 범례 (150%에서 "렉 순간 표시"가 잘렸다, M11 C3) + Wi‑Fi 신호 항목 (M12 설계 C).</summary>
     private UIElement Legend() => timelineLegend = new TimelineLegend(Ui, "records.timeline.legend");
 
     // ---------------- 끊김 줄과 구간 상세 ----------------
@@ -1078,7 +1078,7 @@ public sealed class RecordsScreen : Screen
         panel.Children.Add(Fonts.Wrapped(d.Links.Count == 0 ? "앞뒤 3초 안 링크 끊김 관측 없음"
             : "링크 끊김 관측: " + string.Join(", ", d.Links.Select(l => $"{l.Adapter} {TimelineModel.Seconds(l.ToMs - l.FromMs)}")) + (d.MoreLinks > 0 ? $" 외 {d.MoreLinks}건" : ""), Typography.Caption, Ui.Brushes.Muted));
         foreach (var m in d.Marks)
-            panel.Children.Add(Fonts.Wrapped($"증상 표시 {m.Wall.ToOffset(offset):HH:mm:ss}" + (m.Memo is { } memo ? " · " + memo : ""), Typography.Caption, Ui.Brushes.Ink));
+            panel.Children.Add(Fonts.Wrapped($"렉 순간 표시 {m.Wall.ToOffset(offset):HH:mm:ss}" + (m.Memo is { } memo ? " · " + memo : ""), Typography.Caption, Ui.Brushes.Ink));
         if (d.EvidenceDamaged) panel.Children.Add(Fonts.Wrapped("근거 일부를 읽지 못했습니다.", Typography.Caption, Ui.Brushes.Muted));
         var copy = new GlassButton(Ui, ButtonKind.Ghost, $"records.episode.{index}.copy", "상세 복사", Icons.Card) { HorizontalAlignment = HorizontalAlignment.Left };
         copy.Click += async (_, _) => await CopyAsync(RecordView.Copy(h, d));
@@ -1122,7 +1122,7 @@ public sealed class RecordsScreen : Screen
         var marks = SymptomMarks.FromEvents(r.Events, r.NoteLines).Marks;
         if (marks.Count == 0)
         {
-            stack.Children.Add(Named("records.marks.none", "이 측정에는 증상 표시가 없습니다.", Typography.Body, Ui.Brushes.Muted));
+            stack.Children.Add(Named("records.marks.none", "이 측정에는 렉 순간 표시가 없습니다.", Typography.Body, Ui.Brushes.Muted));
             return stack;
         }
         // 이전 이름(NetPulse)의 기록 위치는 읽기 전용 (M13 A1-8): 메모 고치기를 내지 않는다 (서비스도 막는다)

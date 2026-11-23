@@ -14,7 +14,7 @@ public sealed class M10TermsTests
     private static string Screen(JsonElement d) => d.TryGetProperty("screen", out var s) ? s.GetString() ?? "" : "";
     private static string[] Kinds(AppDriver app) => [.. app.ReadLog().Select(e => e.GetProperty("kind").GetString()!)];
 
-    /// <summary>동의 전에 만들어지면 안 되는 것: 설정·측정 구성·기록·진단 폴더와 시작 기록 (앱 기록 파일 하나만 있다).</summary>
+    /// <summary>동의 전에 만들어지면 안 되는 것: 설정·측정 설정·기록·진단 폴더와 시작 기록 (앱 기록 파일 하나만 있다).</summary>
     private static void AssertNothingStarted(AppDriver app)
     {
         var kinds = Kinds(app);

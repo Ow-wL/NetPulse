@@ -8,7 +8,7 @@ using static NetPulse.Core.Tests.TestSupport;
 
 namespace NetPulse.Core.Tests;
 
-/// <summary>M5 설계 3.1·3.2: 증상 표시·메모, 끝난 뒤 노트, 실시간 전달.</summary>
+/// <summary>M5 설계 3.1·3.2: 렉 순간 표시·메모, 끝난 뒤 노트, 실시간 전달.</summary>
 public sealed class M5SessionTests : IDisposable
 {
     private const string Id = "20261113T000000Z_m5sess";
@@ -54,7 +54,7 @@ public sealed class M5SessionTests : IDisposable
 
     private MeasurementRecord Reread() => RecordReader.Read(RecordReader.FindSegments(Id, [primary.Path!, fallback.Path!]));
 
-    // ---------------- 증상 표시 ----------------
+    // ---------------- 렉 순간 표시 ----------------
 
     [Fact]
     public async Task MarkFixesPressTimeAndRoundAndIsWrittenByTheSession()

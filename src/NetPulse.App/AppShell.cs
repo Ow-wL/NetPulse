@@ -381,7 +381,7 @@ public sealed partial class AppShell : Window
             HostState.Measuring => ("측정 중", TimelineModel.Seconds(s.ElapsedMs) + " 경과", ui.Brushes.Ok),
             HostState.Stopping => ("측정 중", "멈추는 중", ui.Brushes.Warn),
             HostState.Starting => ("측정", "시작하는 중", ui.Brushes.Warn),
-            HostState.NoProfile => ("측정 구성 없음", "첫 실행 안내를 여세요", ui.Brushes.Muted),
+            HostState.NoProfile => ("측정 설정 없음", "첫 실행 안내를 여세요", ui.Brushes.Muted),
             _ => ("측정하지 않음", s.Finished is not null ? "방금 측정을 마침" : "측정을 시작하세요", ui.Brushes.Muted),
         };
         statusTop.Text = top;

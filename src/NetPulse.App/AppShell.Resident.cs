@@ -196,7 +196,7 @@ public sealed partial class AppShell
         TrayMenuItem[] items =
         [
             new((int)TrayCommand.Open, "열기", IsDefault: true),
-            new((int)TrayCommand.Mark, "증상 표시", Enabled: measuring),
+            new((int)TrayCommand.Mark, "렉 순간 표시", Enabled: measuring),
             new(0, "", Separator: true),
             new((int)TrayCommand.Exit, "종료"),
         ];

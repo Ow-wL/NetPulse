@@ -38,8 +38,8 @@ public sealed class ObservationWatch
     /// <summary>알림 글 (제목, 본문). 바뀐 종류가 None이면 끝난 종류를 말한다.</summary>
     public static (string Title, string Body, bool Warning) Message(ObservationChange c) => c.To switch
     {
-        ObservationKind.LinkDown => ("링크 끊김 관측", "이 PC의 네트워크 연결이 끊긴 상태가 관측되고 있습니다. 끊김을 느꼈다면 증상을 표시하세요 (Ctrl+M).", true),
-        ObservationKind.ExternalNone => ("외부 응답 없음 관측", "모든 외부 대상이 응답하지 않는 회차가 이어지고 있습니다. 끊김을 느꼈다면 증상을 표시하세요 (Ctrl+M).", true),
+        ObservationKind.LinkDown => ("링크 끊김 관측", "이 PC의 네트워크 연결이 끊긴 상태가 관측되고 있습니다. 끊김을 느꼈다면 렉 순간을 표시하세요 (Ctrl+M).", true),
+        ObservationKind.ExternalNone => ("외부 응답 없음 관측", "모든 외부 대상이 응답하지 않는 회차가 이어지고 있습니다. 끊김을 느꼈다면 렉 순간을 표시하세요 (Ctrl+M).", true),
         _ => ("관측이 끝났습니다", c.From == ObservationKind.LinkDown ? "링크 끊김 관측이 끝났습니다." : "외부 응답 없음 관측이 끝났습니다.", false),
     };
 }

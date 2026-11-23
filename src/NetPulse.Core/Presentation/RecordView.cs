@@ -112,7 +112,7 @@ public static class RecordView
         if (rounds > 0) list.Add($"이 측정의 회차 {rounds}줄을 읽지 못해 그 회차는 관측하지 못한 것으로 셉니다.");
         if (r.Damage.DamagedEvents > 0) list.Add($"경로·링크 근거 {r.Damage.DamagedEvents}줄을 읽지 못해 끊김 상세의 근거가 빠질 수 있습니다.");
         int memos = r.DamagedNotes + ignoredMarkLines;
-        if (memos > 0) list.Add($"증상 표시·메모 {memos}줄을 읽지 못했습니다.");
+        if (memos > 0) list.Add($"렉 순간 표시·메모 {memos}줄을 읽지 못했습니다.");
         if (r.MissingSegments.Count > 0) list.Add($"기록 조각 {r.MissingSegments.Count}개를 찾지 못했습니다 ({string.Join(", ", r.MissingSegments)}번).");
         if (r.Damage.UnreadableFiles > 0) list.Add($"열지 못한 파일이 {r.Damage.UnreadableFiles}개 있습니다.");
         if (r.MissingNotice is { } n) list.Add(n);

@@ -124,10 +124,10 @@ public sealed class M9ResidentTests
             var session = Session(app);
             app.PostTray(AppDriver.WmContextMenu);
             var items = AppDriver.WaitFor(() => app.TrayMenuItems(), i => i.Count >= 3, "메뉴 항목");
-            Assert.Equal(["열기", "증상 표시", "종료"], items.Select(i => i.Name).ToArray());
-            Assert.All(items, i => Assert.True(i.Enabled));                 // 측정 중: 증상 표시 켜짐
-            app.PickTrayMenu("증상 표시");
-            app.WaitDiag(d => d.GetProperty("marks").GetArrayLength(), n => n == 1, "트레이에서 증상 표시");
+            Assert.Equal(["열기", "렉 순간 표시", "종료"], items.Select(i => i.Name).ToArray());
+            Assert.All(items, i => Assert.True(i.Enabled));                 // 측정 중: 렉 순간 표시 켜짐
+            app.PickTrayMenu("렉 순간 표시");
+            app.WaitDiag(d => d.GetProperty("marks").GetArrayLength(), n => n == 1, "트레이에서 렉 순간 표시");
             app.RequestClose();
             WaitHidden(app);
             app.PostTray(AppDriver.WmContextMenu);
@@ -398,7 +398,7 @@ public sealed class M9ResidentTests
 
     /// <summary>
     /// 첫 실행 → 측정 시작 → 창 닫기 → 안내 [트레이에서 계속] → 데모 끊김 → 풍선 1 → 절전 공백 → 두 번째 실행(열기) → 같은 측정·공백 표시
-    /// → 트레이 메뉴 증상 표시 → 측정 끝 → 기록에서 열기 → 설정에서 위치 옮기기 → 같은 기록 다시 열기 → 리포트 내보내기 → <c>--exit</c>.
+    /// → 트레이 메뉴 렉 순간 표시 → 측정 끝 → 기록에서 열기 → 설정에서 위치 옮기기 → 같은 기록 다시 열기 → 리포트 내보내기 → <c>--exit</c>.
     /// </summary>
     private static void RoundTrip(string name, string? detect, string expectedStatus)
     {
@@ -438,8 +438,8 @@ public sealed class M9ResidentTests
 
             app.PostTray(AppDriver.WmContextMenu);
             AppDriver.WaitFor(() => app.TrayMenuItems(), i => i.Count >= 3, "트레이 메뉴");
-            app.PickTrayMenu("증상 표시");
-            app.WaitDiag(x => x.GetProperty("marks").GetArrayLength(), n => n == 1, "트레이에서 증상 표시");
+            app.PickTrayMenu("렉 순간 표시");
+            app.WaitDiag(x => x.GetProperty("marks").GetArrayLength(), n => n == 1, "트레이에서 렉 순간 표시");
 
             app.Select("nav.measure");
             app.Invoke("measure.stop");

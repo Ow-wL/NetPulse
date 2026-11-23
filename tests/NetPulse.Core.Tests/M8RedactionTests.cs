@@ -78,7 +78,7 @@ public sealed class M8RedactionTests
         var unmasked = Build(rec, new ReportOptions(Masked: false, IncludeMemos: true));
         Assert.True(unmasked.Options.Memos);
         Assert.Equal(memo, unmasked.Fields().Single(f => f.Field == "mark.memo").Value);
-        Assert.Contains(unmasked.Texts(), r => r.Text == "증상 메모가 적은 그대로 들어 있습니다.");
+        Assert.Contains(unmasked.Texts(), r => r.Text == "렉 순간 메모가 적은 그대로 들어 있습니다.");
         Assert.DoesNotContain(Build(rec, new ReportOptions(Masked: false)).Fields(), f => f.Field == "mark.memo");
     }
 

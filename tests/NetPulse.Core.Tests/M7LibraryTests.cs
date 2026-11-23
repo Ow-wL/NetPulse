@@ -23,7 +23,7 @@ public sealed class M7LibraryTests : IDisposable
 
     private static string Id(int hour, string tail) => $"20261113T{hour:00}0000Z_{tail}";
 
-    /// <summary>머리·요약·회차(60개)·증상 표시 하나를 쓴 기록 폴더.</summary>
+    /// <summary>머리·요약·회차(60개)·렉 순간 표시 하나를 쓴 기록 폴더.</summary>
     private static string Make(string root, string id, int hour, int segment = 0, bool summary = true, int timeoutMs = 800, string? folderName = null)
     {
         var folder = Path.Combine(root, folderName ?? (segment == 0 ? id : $"{id}~{segment + 1}"));

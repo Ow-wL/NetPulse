@@ -97,7 +97,7 @@ public static class Emphasis
 public static class ChartStyle
 {
     public const double Line = 2, Line2 = 1.5, DashOn = 4, DashOff = 3, Height = 180, AxisGap = 6, MaxMs = 120;
-    /// <summary>증상 표시 세로선, 공백 빗금 간격</summary>
+    /// <summary>렉 순간 표시 세로선, 공백 빗금 간격</summary>
     public const double Marker = 1.5, Hatch = 6;
     /// <summary>
     /// Wi‑Fi 신호 품질 선 (M12 설계 C): 지연 선과 모양이 다른 점선 (둥근 끝, 대시 길이 0 → 점). 대시 단위는 선 두께의 배수다.

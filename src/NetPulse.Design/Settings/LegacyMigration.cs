@@ -49,7 +49,7 @@ public sealed record MigrationResult(string State, string? Reason, bool Ran, IRe
 /// <item>부르는 쪽이 지킬 순서: 새 앱 단일 실행 소유권 → 사용 조건 동의 → 이관 → 설정·세계·호스트 로드 (A1-2). 기본 실사용 프로필에서만 부른다 (A1-1).</item>
 /// <item>옛 앱의 단일 실행 뮤텍스를 복사가 끝날 때까지 쥔다. 못 쥐면 보류 (A1-4).</item>
 /// <item>옛 설정에 기록 옮기기 일지가 있으면 보류 (A1-5).</item>
-/// <item>설정·측정 구성(profiles.json)·진단 기록(diagnoses)을 임시 폴더에 복사·검사한 뒤 반영한다. 원본은 지우지도 고치지도 않는다.
+/// <item>설정·측정 설정(profiles.json)·진단 기록(diagnoses)을 임시 폴더에 복사·검사한 뒤 반영한다. 원본은 지우지도 고치지도 않는다.
 /// 사용 조건 동의·앱 기록·시작 기록은 복사하지 않는다 (A1-6).</item>
 /// <item>새 앱이 이미 저장한 값은 덮지 않는다: 새 설정이 있으면 읽기 전용 위치만 더한다 (A1-7).</item>
 /// <item>옛 기록 위치는 <see cref="RecordsSettings.LegacyFolders"/>(읽기 전용)로만 연결한다 (A1-8).</item>
@@ -171,7 +171,7 @@ public static class LegacyMigration
                 if (check.Status != SettingsLoadStatus.Loaded || check.Repaired.Count > 0) throw new InvalidDataException("새 설정 검사 실패");
             }
 
-            // 4. 측정 구성: 새 파일이 없을 때만
+            // 4. 측정 설정: 새 파일이 없을 때만
             var legacyProfiles = Path.Combine(paths.Legacy, ProfilesFile);
             var targetProfiles = Path.Combine(paths.Target, ProfilesFile);
             string? stagedProfiles = null;
@@ -203,7 +203,7 @@ public static class LegacyMigration
                 if (bad) skipped.Add("diagnoses");
             }
 
-            // 6. 반영: 측정 구성·진단 기록(덮지 않음) → 설정 → 마지막에 done
+            // 6. 반영: 측정 설정·진단 기록(덮지 않음) → 설정 → 마지막에 done
             if (stagedProfiles is not null && !File.Exists(targetProfiles))
             {
                 File.Move(stagedProfiles, targetProfiles, overwrite: false);

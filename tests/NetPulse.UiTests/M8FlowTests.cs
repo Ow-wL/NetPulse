@@ -161,7 +161,7 @@ public sealed class M8FlowTests
                 Assert.Equal(targets.Select(t => t.Role == NetPulse.Core.Targets.TargetRole.Local ? "로컬" : "외부"), Values(fields, "condition.target.role"));
                 Assert.Equal([$"{h.IntervalMs / 1000.0:0.#}초"], Values(fields, "condition.interval"));
                 Assert.Equal([$"{h.TimeoutMs / 1000.0:0.#}초"], Values(fields, "condition.timeout"));
-                // 증상 표시: 시각만 (가린 리포트에는 메모 없음, 안내 문구)
+                // 렉 순간 표시: 시각만 (가린 리포트에는 메모 없음, 안내 문구)
                 var marks = SymptomMarks.FromEvents(record.Events, record.NoteLines).Marks.OrderBy(m => m.AtMs).ToArray();
                 Assert.Equal(marks.Select(m => Clock(m.Wall)), Values(fields, "mark.time"));
                 Assert.Empty(Values(fields, "mark.memo"));

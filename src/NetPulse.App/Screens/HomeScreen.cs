@@ -282,8 +282,8 @@ public sealed class HomeScreen : Screen
         if (s.State == HostState.NoProfile)
         {
             SetRing(Grade.Insufficient, "구성 없음");
-            Set(status, "측정 구성 없음");
-            Set(headline, "측정 구성을 확인해 주세요");
+            Set(status, "측정 설정 없음");
+            Set(headline, "측정 설정을 확인해 주세요");
             Set(numbers, "첫 실행 안내에서 연결을 확인하면 두 번의 조작으로 첫 측정을 시작할 수 있습니다.");
             return;
         }

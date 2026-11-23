@@ -41,7 +41,7 @@ public sealed class FirstRunScreen : Screen
         Children.Add(header);
 
         if (Context.Host.LoadStatus is ProfileLoadStatus.Unreadable or ProfileLoadStatus.UnknownVersion or ProfileLoadStatus.Invalid)
-            column.Children.Add(new Banner(Ui, "firstrun.unreadable", BannerKind.Warn, "저장된 측정 구성을 읽지 못해 따로 보관했습니다. 연결을 다시 확인해 새로 만듭니다."));
+            column.Children.Add(new Banner(Ui, "firstrun.unreadable", BannerKind.Warn, "저장된 측정 설정을 읽지 못해 따로 보관했습니다. 연결을 다시 확인해 새로 만듭니다."));
         (card, body) = ScreenParts.Card(Ui, "firstrun.detect", "연결 확인", null);
         column.Children.Add(card);
         column.Children.Add(notice);
@@ -183,7 +183,7 @@ public sealed class FirstRunScreen : Screen
         var externals = proposal.ActiveTargets.Where(t => t.Role == TargetRole.External).ToArray();
         stack.Children.Add(Row("firstrun.external", "외부 대상", externals.Length == 0 ? "없음" : string.Join(", ", externals.Select(t => t.Name))));
         if (Context.Host.CurrentProfile is { } savedProfile)
-            stack.Children.Add(Row("firstrun.saved", "측정 구성", $"저장한 측정 구성 \"{savedProfile.Name}\" · 측정 시간 {NetPulse.Core.Presentation.TimelineModel.Seconds((long)savedProfile.Duration.TotalMilliseconds)}"));
+            stack.Children.Add(Row("firstrun.saved", "측정 설정", $"저장한 측정 설정 \"{savedProfile.Name}\" · 측정 시간 {NetPulse.Core.Presentation.TimelineModel.Seconds((long)savedProfile.Duration.TotalMilliseconds)}"));
         durationRow.Visibility = Context.Host.CurrentProfile is null ? Visibility.Visible : Visibility.Collapsed;
         body.Set(stack, "normal");
         var notes = new StackPanel { Spacing = Space.S2 };
@@ -237,7 +237,7 @@ public sealed class FirstRunScreen : Screen
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            Context.Toasts.Show(ToastKind.Error, "측정 구성을 저장하지 못했습니다", ex.Message);
+            Context.Toasts.Show(ToastKind.Error, "측정 설정을 저장하지 못했습니다", ex.Message);
             startButton.IsEnabled = true;
             return;
         }

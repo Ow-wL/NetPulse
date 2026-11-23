@@ -44,10 +44,10 @@ public sealed partial class MeasurementSession
     /// <summary>지금 기록 머리 (대체 위치로 옮기면 조각 번호·위치 종류가 바뀐다).</summary>
     public RecordHeader Header { get { lock (sync) return header; } }
 
-    // ---------------- 증상 표시 (아무 스레드) ----------------
+    // ---------------- 렉 순간 표시 (아무 스레드) ----------------
 
     /// <summary>
-    /// 증상 표시 (M5 설계 3.1). 측정이 돌고 있을 때만 받는다. 표시 ID·시각·회차는 지금 확정하고,
+    /// 렉 순간 표시 (M5 설계 3.1). 측정이 돌고 있을 때만 받는다. 표시 ID·시각·회차는 지금 확정하고,
     /// 줄은 처리 작업의 입력 통로에 넣는다 (여기서 디스크를 기다리지 않는다). 받지 않으면 null.
     /// </summary>
     public SymptomTicket? MarkSymptom(string? memo = null)

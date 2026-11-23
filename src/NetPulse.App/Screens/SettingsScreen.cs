@@ -13,7 +13,7 @@ using NetPulse.Design.Tokens;
 namespace NetPulse.App.Screens;
 
 /// <summary>
-/// 설정 (M5 설계 4.5 → M9 설계 B2): 보기, 상주와 알림, 기록 저장 위치(바꾸기·옮기기), 진단 기본값, 측정 구성 열기.
+/// 설정 (M5 설계 4.5 → M9 설계 B2): 보기, 상주와 알림, 기록 저장 위치(바꾸기·옮기기), 진단 기본값, 측정 설정 열기.
 /// 모든 저장은 <see cref="SettingsStore"/>를 거친다. 저장할 수 없는 실행(새 판 설정 파일)이면 위에 띠, 옮기기는 꺼진다.
 /// </summary>
 public sealed class SettingsScreen : Screen
@@ -149,8 +149,8 @@ public sealed class SettingsScreen : Screen
         diagnosisBody.Set(Stack(About("settings.diagnosis.about", "빠른 진단이 확인할 외부 주소와 도메인입니다. 서로 다른 사업자의 주소를 두 개 적으세요."),
             tcp0, tcp1, domain0, domain1, diagButtons, diagStatus));
 
-        // ---- 측정 구성 ----
-        var open = new GlassButton(Ui, ButtonKind.Secondary, "settings.profile", "측정 구성 열기", Icons.Pencil);
+        // ---- 측정 설정 ----
+        var open = new GlassButton(Ui, ButtonKind.Secondary, "settings.profile", "측정 설정 열기", Icons.Pencil);
         open.Click += (_, _) => { ProfileEditor.ReturnTo = "settings"; Context.Navigate("profile", null); };
         (measurement, var measurementBody) = ScreenParts.Card(Ui, "settings.measurement", "측정", null);
         measurementBody.Set(Stack(Fonts.Wrapped("측정 대상, 측정 방식(Ping·TCP), 측정 시간, 예상 연결을 바꿉니다.", Typography.Body, Ui.Brushes.Muted), open));

@@ -58,7 +58,7 @@ internal static class M7Fixtures
             case "rec-nosummary": NoSummary(userData); return true;
             case "rec-unreadable": M5Fixtures.SaveProfile(userData, "steady"); M5Fixtures.MakeBrokenRecord(userData); return true;
             case "rec-memo": AddMark(userData, Ok(userData), 30_000, "회의 중 끊김"); return true;
-            case "rec-two-memos":      // M10 D3: 서로 다른 증상 표시 둘, 노트 쓰기는 정상
+            case "rec-two-memos":      // M10 D3: 서로 다른 렉 순간 표시 둘, 노트 쓰기는 정상
             {
                 var id = Ok(userData);
                 AddMark(userData, id, 30_000, "첫 메모", "fixture-mark-a");
@@ -94,7 +94,7 @@ internal static class M7Fixtures
             }
             case "rec-two-memos-blocked":
             {
-                // 서로 다른 증상 표시 둘, 노트 쓰기는 막힘 (한 메모가 재시도하는 동안 다른 메모를 고친다, G4 M7 6라운드 1)
+                // 서로 다른 렉 순간 표시 둘, 노트 쓰기는 막힘 (한 메모가 재시도하는 동안 다른 메모를 고친다, G4 M7 6라운드 1)
                 var id = Ok(userData);
                 AddMark(userData, id, 30_000, "첫 메모", "fixture-mark-a");
                 AddMark(userData, id, 90_000, "둘째 메모", "fixture-mark-b");
@@ -103,7 +103,7 @@ internal static class M7Fixtures
             }
             case "rec-mixed-memo-blocked":
             {
-                // 끊김과 증상 표시가 있는 기록, 노트 쓰기는 막힘 (저장하는 중이 몇 초 보임)
+                // 끊김과 렉 순간 표시가 있는 기록, 노트 쓰기는 막힘 (저장하는 중이 몇 초 보임)
                 var id = Synthetic(userData, Kst.AddMinutes(-40), mixed: true);
                 AddMark(userData, id, 30_000, "회의 중 끊김");
                 Directory.CreateDirectory(Path.Combine(Folder(userData, id), RecordNotes.FileName));
@@ -211,7 +211,7 @@ internal static class M7Fixtures
     }
 
     /// <summary>
-    /// 합성 기록 (20분, 1초). mixed: 외부 둘 함께 손실 3회차 → 이어서 하나만 손실 2회차 (판정이 바뀌는 끊김) + 그 안의 증상 표시.
+    /// 합성 기록 (20분, 1초). mixed: 외부 둘 함께 손실 3회차 → 이어서 하나만 손실 2회차 (판정이 바뀌는 끊김) + 그 안의 렉 순간 표시.
     /// deadTarget: 외부 B가 한 번도 응답하지 않음 (지연 추세 "값이 적어 추세 없음").
     /// </summary>
     public static string Synthetic(string userData, DateTimeOffset start, bool mixed, bool deadTarget = false, int rounds = 1200, bool allLost = false)
@@ -264,7 +264,7 @@ internal static class M7Fixtures
 
     /// <summary>
     /// M8 최악 사례 (설계 5절): 대상 8개, 12시간, 회차마다 성공·손실이 번갈아 끊김 약 2만 개, 판정이 수천 번 바뀌는 혼합 끊김 하나,
-    /// 증상 표시 100개(메모), 경로 변경 500번.
+    /// 렉 순간 표시 100개(메모), 경로 변경 500번.
     /// </summary>
     public static string Worst(string userData, DateTimeOffset start)
     {
@@ -314,7 +314,7 @@ internal static class M7Fixtures
         return (typical, worst);
     }
 
-    /// <summary>기록 화면 bench 준비 (설계 5절): 짧은 기록 38개(가장 최근 것에 증상 표시) + 합성 12시간 기록 2개.</summary>
+    /// <summary>기록 화면 bench 준비 (설계 5절): 짧은 기록 38개(가장 최근 것에 렉 순간 표시) + 합성 12시간 기록 2개.</summary>
     public static void BenchRecords(string userData)
     {
         M5Fixtures.SaveProfile(userData, "steady");
