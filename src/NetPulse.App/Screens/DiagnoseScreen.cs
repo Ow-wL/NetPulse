@@ -109,7 +109,8 @@ public sealed class DiagnoseScreen : Screen
         var toolsStack = new StackPanel { Spacing = Space.S2 };
         toolsStack.Children.Add(Fonts.Wrapped("DNS 캐시 비우기만 시스템을 바꾸므로 확인을 묻습니다. 끝나면 빠른 진단을 다시 실행합니다.", Typography.Caption, Ui.Brushes.Muted));
         toolsStack.Children.Add(flush);
-        var settingsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S1 };
+        // 폭이 모자라면 다음 줄로 (M13 노트북 확인: '아주 크게'에서 가로 한 줄이 카드 밖으로 잘렸다)
+        var settingsRow = new ButtonWrap { HorizontalSpacing = Space.S1, VerticalSpacing = Space.S1 };
         settingsRow.Children.Add(network);
         settingsRow.Children.Add(wifi);
         settingsRow.Children.Add(proxy);

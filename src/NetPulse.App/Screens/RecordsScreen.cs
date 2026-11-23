@@ -566,9 +566,8 @@ public sealed class RecordsScreen : Screen
         // 첫 줄은 줄을 바꾼다: 150%에서 오른쪽 칩이 넓으면 말줄임표 없이 잘렸다 (M11 C3). 말줄임표는 배치 검사의 글자 잘림에 걸려 쓰지 않는다 (GlassButton.AlignStart와 같음)
         texts.Children.Add(Fonts.Wrapped(string.Join(" · ", title), Typography.Label, Ui.Brushes.Ink));
         string sentence = s.Analyzing ? "분석 중" : s.Sentence ?? s.Error ?? (e.Lifecycle == RecordLifecycle.Running ? "측정 중" : "");
-        var sentenceText = Fonts.Text(sentence, Typography.Body, Ui.Brushes.Ink);
-        sentenceText.TextTrimming = TextTrimming.CharacterEllipsis;
-        texts.Children.Add(sentenceText);
+        // 문장도 줄을 바꾼다 (M13 노트북 확인: 본문 글자가 커져 150%에서 한 줄 문장이 줄임표로 잘렸다)
+        texts.Children.Add(Fonts.Wrapped(sentence, Typography.Body, Ui.Brushes.Ink));
         var sub = new List<string>();
         if (s.Outages is int o) sub.Add(o == 0 ? "끊김 관측 안 됨" : $"끊김 {o}번");
         if (s.LongestMinMs is long l) sub.Add($"최장 {TimelineModel.AtLeast(l)} 이상");

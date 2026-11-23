@@ -27,7 +27,9 @@ public sealed class NavRail : GroupPanel
         items.XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
         items.TabFocusNavigation = KeyboardNavigationMode.Once;
         bottom.TabFocusNavigation = KeyboardNavigationMode.Once;
-        var column = new Grid { RowSpacing = Space.S5 };
+        // 줄 간격은 줄마다 따로 (M13 노트북 확인: '아주 크게'+150%에서 빈 칸 줄 양옆에도 S5가 들어가 아래 측정 상태가 잘렸다).
+        // 빈 칸(별) 줄 양옆에는 간격을 두지 않는다: 보통 크기에서는 빈 칸이 그 간격을 대신한다
+        var column = new Grid();
         column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         column.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -40,10 +42,13 @@ public sealed class NavRail : GroupPanel
         brandRow.Children.Add(name);
         column.Children.Add(brandRow);
         Grid.SetRow(items, 1);
+        items.Margin = new Thickness(0, Space.S5, 0, 0);
         column.Children.Add(items);
         Grid.SetRow(bottom, 3);
+        bottom.Margin = new Thickness(0, Space.S3, 0, 0);
         column.Children.Add(bottom);
         Grid.SetRow(footer, 4);
+        footer.Margin = new Thickness(0, Space.S3, 0, 0);
         column.Children.Add(footer);
         Width = Size.NavRailWidth;
         Children.Add(ui.Glass.Surface(GlassLevel.Control, column, Radius.Outer, new Thickness(Space.S3, Space.S5, Space.S3, Space.S5)));

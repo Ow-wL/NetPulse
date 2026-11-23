@@ -118,7 +118,7 @@ public static class ScreenParts
         var stack = new Grid { RowSpacing = Space.S3 };
         stack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         stack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        // 제목이 먼저 자리를 갖고, 남은 폭에 작은 글(줄임표)과 행동을 둔다 (좁은 창에서 제목이 사라지지 않게)
+        // 제목이 먼저 자리를 갖고, 남은 폭에 작은 글(줄 바꿈)과 행동을 둔다 (좁은 창에서 제목이 사라지지 않게)
         var head = new Grid { ColumnSpacing = Space.S3 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -127,10 +127,11 @@ public static class ScreenParts
         t.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAutomationId(t, id + ".title");   // 실측 대비 시험이 찾는 카드 제목 (M11 설계 C2)
         head.Children.Add(t);
-        var n = Fonts.Text(note ?? "", Typography.Caption, ui.Brushes.Muted);
+        // 작은 글은 남은 폭에서 줄을 바꾼다 (M13 노트북 확인: '아주 크게'·150%에서 줄임표로 잘렸다. 줄임표는 배치 검사의 글자 잘림)
+        var n = Fonts.Wrapped(note ?? "", Typography.Caption, ui.Brushes.Muted);
         n.VerticalAlignment = VerticalAlignment.Center;
         n.HorizontalAlignment = HorizontalAlignment.Right;
-        n.TextTrimming = TextTrimming.CharacterEllipsis;
+        n.TextAlignment = TextAlignment.Right;
         AutomationProperties.SetName(n, note ?? "");
         AutomationProperties.SetAutomationId(n, id + ".note");
         Grid.SetColumn(n, 1);

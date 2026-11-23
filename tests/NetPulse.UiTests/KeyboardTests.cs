@@ -567,6 +567,16 @@ public sealed class KeyboardTests
             var parts = Sd(d).GetProperty("detail").GetProperty("window").GetString()!.Trim('(', ')').Split(',')
                 .Select(p => long.Parse(p.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             double fraction = ((start + end) / 2.0 - parts[0]) / (parts[1] - parts[0]);
+            // M13 설계 C2로 요약 카드가 타임라인 위에 들어와 타임라인이 첫 화면 아래로 내려갔다: 창 안에 들어올 때까지 내린다 (노트북 확인)
+            var win = app.Window.Current.BoundingRectangle;
+            for (int p = 0; p <= 100; p += 10)
+            {
+                var tr = app.Find("records.timeline").Current.BoundingRectangle;
+                double clickY = tr.Top + tr.Height * 0.6;
+                if (clickY >= win.Top + 80 && clickY + 8 <= win.Bottom) break;
+                app.ScrollTo("records.scroll", p + 10);
+                Thread.Sleep(250);
+            }
             ClickAt(app, "records.timeline", fraction, 0.6);
             app.WaitDiag(x => Sd(x).GetProperty("detail").GetProperty("expanded").GetInt32(), n => n == 0, "누른 끊김 펼침");
             app.WaitDiag(x => x.GetProperty("focused").ToString(), f => f == "records.episode.0", "그 끊김 줄로 초점");

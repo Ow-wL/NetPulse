@@ -45,7 +45,7 @@ public sealed class M13MatrixTests
     {
         var scene = M5MatrixTests.Scenes("m13-scenes.txt").Single(s => s.Id == sceneId);
         using var app = M5MatrixTests.Open(scene, extra);
-        app.CloseToasts();
+        if (sceneId != "terms") app.CloseToasts();   // 사용 조건 창에는 알림 진단 값이 없다 (M11ContrastTests와 같음)
         var (settledShot, shotWait) = app.WaitSettledAndCapture();
         using var shot = settledShot;
         var path = app.Save(shot, "matrix-" + name);

@@ -74,7 +74,8 @@ public sealed class SettingsScreen : Screen
         };
         // 글자 크기 (M13 설계 D): 화면을 다시 만들어야 해서 다음 실행부터. 지금 실행의 크기와 다르면 안내
         var textSize = new SegmentedChoice(Ui, "settings.textSize", "글자 크기", [("normal", "보통"), ("large", "크게"), ("larger", "아주 크게")], TextSizes.Key(s.TextSize));
-        textSizeNote = Fonts.Wrapped("", Typography.Caption, Ui.Brushes.Muted);
+        // 실측 대비 시험이 재는 작은 글(.note): 글자 없는 바탕 캡처에서는 투명하게 (M13 노트북 확인, 공유 브러시는 그대로)
+        textSizeNote = Fonts.Wrapped("", Typography.Caption, Context.Options.HideMeasuredText ? Ui.Brushes.Transparent : Ui.Brushes.Muted);
         AutomationProperties.SetAutomationId(textSizeNote, "settings.textSize.note");
         textSize.Changed += v =>
         {
