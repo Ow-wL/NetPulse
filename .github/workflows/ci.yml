@@ -28,11 +28,41 @@ jobs:
         run: |
           Write-Host "checkout: $(git rev-parse HEAD)"
           Write-Host "head:     ${{ github.event.pull_request.head.sha || github.sha }}"
-      # 설치 프로그램 컴파일러 (M13 설계 B1): 고정 판만. 실행기에 다른 판이 있어도 이 판으로 바꾼다 (설치 스크립트가 판을 다시 막는다)
+      # 설치 프로그램 컴파일러 (M13 설계 B1): 고정 판만. 설치 스크립트가 판을 다시 막는다.
+      # Chocolatey·winget에는 6.4.3이 없고 제작사 사이트에서도 내려갔다 (2026-11-23 확인): 공식 GitHub 릴리스 파일을 SHA256·서명으로 확인해
+      # 포터블 모드(별도 AppId, 제거 등록·파일 연결 없음)로 임시 폴더에 풀고 CLUTCHLINK_ISCC로 가리킨다. 실행기에 미리 있는 Inno Setup은 건드리지 않는다.
+      # 오류 글은 ASCII (실행기가 인라인 스크립트를 BOM 없이 저장해 Windows PowerShell 5.1에서 한글이 깨질 수 있다, GPT 검토). build/installer/README.md
       - name: Inno Setup (pinned)
         run: |
-          choco install innosetup --version 6.4.3 --allow-downgrade --no-progress -y
-          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 6.4.3 설치 실패' }
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_4_3/innosetup-6.4.3.exe'
+          $sha = 'F3C42116542C4CC57263C5BA6C4FEABFC49FE771F2F98A79D2F7628B8762723B'
+          $isccSha = '8A430B74FD1ECEF5651F514A62B5341B0C65E1A53FFE5BA33CC26CF57E67029F'
+          $exe = Join-Path $env:RUNNER_TEMP 'innosetup-6.4.3.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.4.3'
+          $log = Join-Path $env:RUNNER_TEMP 'inno-6.4.3-install.log'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing -TimeoutSec 300
+          $got = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          if ($got -ne $sha) { throw "Inno Setup 6.4.3 installer SHA256 mismatch: $got" }
+          $sig = Get-AuthenticodeSignature -LiteralPath $exe
+          if ($sig.Status -ne 'Valid') { throw "Inno Setup 6.4.3 installer signature not valid: $($sig.Status)" }
+          $setupArgs = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=3010', '/SP-', '/NOICONS', '/PORTABLE=1', '/CURRENTUSER', "/DIR=`"$dir`"", "/LOG=`"$log`""
+          $p = Start-Process -FilePath $exe -ArgumentList $setupArgs -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Select-Object -Last 40 | Write-Host }
+            throw "Inno Setup 6.4.3 install failed (exit $($p.ExitCode))"
+          }
+          # 임시 폴더의 ISCC.exe만 쓴다. 파일 판 정보가 0.0.0.0이라 판은 SHA256으로 확인
+          $iscc = Join-Path $dir 'ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc -PathType Leaf)) {
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Select-Object -Last 40 | Write-Host }
+            throw "ISCC.exe not found in $dir"
+          }
+          $isccGot = (Get-FileHash -LiteralPath $iscc -Algorithm SHA256).Hash
+          if ($isccGot -ne $isccSha) { throw "ISCC.exe SHA256 mismatch: $isccGot" }
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "CLUTCHLINK_ISCC=$iscc`n", (New-Object Text.UTF8Encoding $false))
+          Write-Host "ISCC: $iscc"
       - name: Build, test, publish (UI tests run locally as G3)
         run: ./build/build.ps1
       # 깨끗한 실행기에서 같은 절차로 만든 배포 파일 (M10 설계 B5): build.ps1이 배포 검사·이진 검사를 통과한 경우에만 여기에 온다.
