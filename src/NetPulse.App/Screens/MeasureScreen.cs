@@ -467,6 +467,23 @@ public sealed class MeasureScreen : Screen
             stack.Children.Add(counts);
         }
         else stack.Children.Add(Fonts.Wrapped("기록을 다시 읽지 못해 결과를 계산하지 못했습니다.", Typography.Body, Ui.Brushes.Ink));
+        // 요약과 다음 확인 (M13 설계 C2). 같은 설정으로 다시 재면, 끝났을 때 이전 측정과 나란히 보는 단추를 낸다 (판정 없이 숫자만)
+        if (f.Analysis is { } ga && f.Record is { } gr && ResultGuide.For(gr, ga) is { } gv)
+        {
+            string thisId = f.Result.Id;
+            string? before = remeasureFrom is { } prev && prev != thisId ? prev : null;
+            guideShown = gv;
+            stack.Children.Add(ResultParts.Guide(Ui, "measure.guide", gv, new ResultParts.Actions(
+                Remeasure: () => _ = RemeasureAsync(thisId),
+                // 목록에 아직 없으면(읽는 중) 기록 목록으로 간다 (M7 4.2와 같은 처리)
+                Isp: () => { if (Context.Records.KeyOf(thisId) is { } k) Context.OpenReport(k); else Context.OpenRecord(null); },
+                Compare: before is null ? null : () =>
+                {
+                    if (Context.Records.KeyOf(before) is { } ka && Context.Records.KeyOf(thisId) is { } kb) Context.OpenCompare(ka, kb);
+                    else Context.OpenRecord(null);
+                },
+                CompareLabel: "다시 재기 전 측정과 나란히 보기")));
+        }
         if (f.Result.Unsaved > 0)
             stack.Children.Add(new Banner(Ui, "measure.result.unsaved", BannerKind.Warn, $"저장하지 못한 회차가 {f.Result.Unsaved}개 있습니다. 결과는 저장된 회차만으로 계산했습니다."));
         if (f.Result.SealFailed)
@@ -479,6 +496,17 @@ public sealed class MeasureScreen : Screen
         var panel = new GroupPanel("measure.result", "측정 결과");
         panel.Children.Add(Ui.Glass.Surface(GlassLevel.Content, stack, Radius.Outer, new Thickness(Space.S6)));
         resultHost.Content = panel;
+    }
+
+    private string? remeasureFrom;   // [같은 설정으로 다시 재기]를 누른 측정 (다음 결과에서 비교 단추를 낸다)
+    private ResultGuideView? guideShown;
+
+    /// <summary>같은 측정 설정으로 다시 잰다 (M13 설계 C2). 시작하지 못하면 표시를 지운다.</summary>
+    private async Task RemeasureAsync(string fromId)
+    {
+        remeasureFrom = fromId;
+        if (!await Context.Host.StartAsync()) remeasureFrom = null;
+        Context.QueueDiag();
     }
 
     // ---------------- 렉 순간 표시와 메모 ----------------
@@ -588,6 +616,10 @@ public sealed class MeasureScreen : Screen
         var (from, to) = view.Window(Math.Max(1, last?.ElapsedMs ?? 1));
         return new
         {
+            // 결과 요약 (M13 설계 C2): 머리 문장·다음 확인 ID·통신사 요약 단추·렉 순간 수, 다시 재기를 누른 측정
+            guide = guideShown is { } g ? new { g.Headline, checks = g.Checks.Select(c => c.Id).ToArray(), isp = g.SuggestIsp, marks = g.Marks.Count,
+                unexplained = g.Marks.Count(m => !m.Explained) } : null,
+            remeasureFrom,
             memoOpen = memo is not null, memoMark = memo?.Mark, memoDraftLength = memoBox.Text.Length,
             window = new { from, to, step = view.Label, follow = view.Follow, all = view.IsAll },
             timeline = AutomationProperties.GetName(timeline),

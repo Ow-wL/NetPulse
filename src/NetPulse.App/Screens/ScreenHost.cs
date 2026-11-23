@@ -23,6 +23,8 @@ public sealed class ScreenContext
     public required Action<string?> OpenRecord { get; init; }
     /// <summary>리포트 화면으로 가서 그 기록을 고른다 (M8, 기록 상세의 "리포트 만들기").</summary>
     public required Action<string> OpenReport { get; init; }
+    /// <summary>두 기록을 나란히 비교 (M13 설계 C2: 같은 설정으로 다시 잰 뒤). 열쇠는 <see cref="NetPulse.Core.Live.RecentRecords.KeyOf"/>.</summary>
+    public required Action<string, string> OpenCompare { get; init; }
     /// <summary>창 핸들 (폴더 선택 대화상자 연결용).</summary>
     public required Func<nint> WindowHandle { get; init; }
     /// <summary>설정 저장 경계 (M9 설계 B1).</summary>

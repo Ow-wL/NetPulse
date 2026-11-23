@@ -342,6 +342,14 @@ public sealed class RecordsScreen : Screen
         Rerender();
     }
 
+    /// <summary>바깥에서 두 기록 비교를 연다 (M13 설계 C2: 다시 잰 뒤 이전 측정과 나란히).</summary>
+    public void ShowCompare(string a, string b)
+    {
+        picking = false;
+        picked.Clear();
+        _ = CompareAsync(a, b);
+    }
+
     private async Task CompareAsync(string a, string b)
     {
         int req = ++requestGen;
@@ -362,6 +370,8 @@ public sealed class RecordsScreen : Screen
     }
 
     private int renders, detailArrived, detailDiscarded, rendersAtSuspend = -1;
+    private OpenedRecord? guideFor;
+    private ResultGuideView? guide;
     private (int Req, bool Cached) lastDetailOpen = (-1, false);
 
     private void Rerender()
@@ -669,6 +679,16 @@ public sealed class RecordsScreen : Screen
         var conclusionCard = new GroupPanel("records.detail.conclusion", "결론");
         conclusionCard.Children.Add(Ui.Glass.Surface(GlassLevel.Content, conclusion, Radius.Outer, new Thickness(Space.S6)));
         content.Children.Add(conclusionCard);
+        // 요약과 다음 확인 (M13 설계 C2): 관측 문장·큰 숫자·렉 순간·다음 확인. 기록마다 한 번 계산
+        if (!ReferenceEquals(guideFor, detail)) { guideFor = detail; guide = ResultGuide.For(r, a); }
+        if (guide is { } gv)
+        {
+            string key = detail.Key;
+            var (guideCard, guideBody) = ScreenParts.Card(Ui, "records.detail.guide", "요약과 다음에 해 볼 것");
+            guideBody.Set(ResultParts.Guide(Ui, "records.guide", gv,
+                new ResultParts.Actions(Isp: () => Context.OpenReport(key)), Context.Options.HideMeasuredText), "normal");
+            content.Children.Add(guideCard);
+        }
         foreach (var (d, i) in v.Damage.Select((d, i) => (d, i)))
             content.Children.Add(new Banner(Ui, $"records.detail.damage.{i}", BannerKind.Warn, d));
 
@@ -788,7 +808,7 @@ public sealed class RecordsScreen : Screen
             group.Children.Add(box);
             stats.Children.Add(group);
         }
-        var (statsCard, statsBody) = ScreenParts.Card(Ui, "records.detail.stats", "통계");
+        var (statsCard, statsBody) = ScreenParts.Card(Ui, "records.detail.stats", "자세한 통계", "대상마다 응답 없음 비율과 지연 (위 요약의 숫자는 여기서 나옵니다)");
         statsBody.Set(stats, "normal");
 
 
@@ -1504,6 +1524,7 @@ public sealed class RecordsScreen : Screen
         var items = Context.Records.Items;
         return new
         {
+            guide = mode == Mode.Detail && guide is { } g ? new { g.Headline, checks = g.Checks.Select(c => c.Id).ToArray(), isp = g.SuggestIsp, marks = g.Marks.Count } : null,   // M13 C2
             timelineState = timeline?.Diag(),
             timelineRange = timelineRange?.Text,
             legendSignal = timelineLegend?.SignalKey,

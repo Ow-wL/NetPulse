@@ -137,7 +137,7 @@ public sealed partial class AppShell : Window
         {
             Ui = ui, Host = host, Recent = recent, Toasts = toasts, Dialog = dialog, Options = options, Log = log,
             Diagnosis = diagnosis, Navigate = Navigate, QueueDiag = QueueDiag, SetRevealOrigin = SetRevealOrigin, IsClosing = () => closing,
-            Memos = memos, OpenRecord = OpenRecord, OpenReport = OpenReport, WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this),
+            Memos = memos, OpenRecord = OpenRecord, OpenReport = OpenReport, OpenCompare = OpenCompare, WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this),
             Settings = settings, Resident = services, TrayAvailable = () => TrayAvailable,
         };
         screens.Register("home", () => new HomeScreen(context));
@@ -223,6 +223,13 @@ public sealed partial class AppShell : Window
     {
         Navigate("records", null);
         if (screens.Get("records") is RecordsScreen r) r.Show(key);
+    }
+
+    /// <summary>기록 화면에서 두 기록을 비교한다 (M13 설계 C2).</summary>
+    private void OpenCompare(string a, string b)
+    {
+        Navigate("records", null);
+        if (screens.Get("records") is RecordsScreen r) r.ShowCompare(a, b);
     }
 
     /// <summary>리포트 화면에서 그 기록을 고른다 (M8 설계 4.1).</summary>
