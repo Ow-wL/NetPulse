@@ -344,7 +344,7 @@ public sealed class ProfileEditor : Screen
     private static T AtBoxLine<T>(T e) where T : FrameworkElement
     {
         e.VerticalAlignment = VerticalAlignment.Top;
-        e.Margin = new Thickness(0, Typography.Label.Size * Typography.Label.LineHeight + Space.S1, 0, 0);
+        e.Margin = new Thickness(0, Fonts.MeasuredLine(Typography.Label) + Space.S1, 0, 0);   // 이름표 실제 높이 (M13 D)
         return e;
     }
 

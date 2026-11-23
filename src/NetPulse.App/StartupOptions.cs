@@ -87,6 +87,9 @@ public sealed record StartupOptions
     public bool Showcase { get; init; }
     /// <summary>이번 실행에만 쓰는 설정 덮어쓰기 (저장하지 않음)</summary>
     public ThemePreference? Theme { get; init; }
+
+    /// <summary>이번 실행만의 앱 글자 크기 (M13 설계 D, 시험 매트릭스). 저장하지 않는다. 사용 조건 창에도 적용된다.</summary>
+    public TextSize? TextSize { get; init; }
     public bool? Aurora { get; init; }
     public bool Problem { get; init; }
     public string? Section { get; init; }
@@ -148,6 +151,7 @@ public sealed record StartupOptions
                 "--close-to-tray" => o with { CloseToTray = OnOff(Next()) },
                 "--pick-folder" => o with { PickFolder = Next() },
                 "--move-fail" => o with { MoveFail = Next() is var mf && (mf == "cross" || mf == "hold" || mf == "hold-long" || mf.StartsWith("copy:", StringComparison.Ordinal) || mf.StartsWith("delete:", StringComparison.Ordinal) || mf.StartsWith("kill-after:", StringComparison.Ordinal)) ? mf : throw new ArgumentException("copy:<id>, delete:<id>, kill-after:<n>, cross 중 하나") },
+                "--text-size" => o with { TextSize = TextSizes.Parse(Next()) ?? throw new ArgumentException("--text-size는 normal, large, larger 중 하나") },
                 "--theme" => o with
                 {
                     Theme = Next() switch

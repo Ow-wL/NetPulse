@@ -169,7 +169,7 @@ public sealed class TimelinePanel : UserControl
         if (frame is not { } f || w <= 0 || h <= 0) return;
         double laneH = Size.TimelineLane;
         double top = laneH + Space.S2;                                  // 위쪽 표시 줄 아래부터 그래프
-        double axisH = Typography.Caption.Size + ChartStyle.AxisGap;
+        double axisH = Fonts.MeasuredLine(Typography.Caption) + ChartStyle.AxisGap;   // 실제 글자 높이만큼 (M13 D)
         double plotH = Math.Max(1, h - top - axisH);
         double span = Math.Max(1, f.ToMs - f.FromMs);
         double X(double ms) => (ms - f.FromMs) / span * w;

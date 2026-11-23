@@ -217,6 +217,12 @@ if (Test-Path $g5Dir) {
     $m12Extras = @([regex]::Matches((Get-Content (Join-Path $root 'tests\NetPulse.UiTests\M12MatrixTests.cs') -Encoding UTF8 -Raw), '\{ "(m12-[a-z0-9-]+)", "m') | ForEach-Object { $_.Groups[1].Value })
     if ($m12Extras.Count -eq 0) { throw 'M12 추가 장면 목록을 읽지 못했습니다.' }
     foreach ($n in $m12Extras) { $required += "matrix-$n" }
+    # M13 (설계 D 글씨 크기): 대표 장면 × 앱 글자 보통·아주 크게 × 배율, 추가 장면(이름은 M13MatrixTests의 Extras에서 읽는다)
+    $m13Ids = @(Get-Content (Join-Path $root 'tests\NetPulse.UiTests\m13-scenes.txt') -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.StartsWith('#') } | ForEach-Object { ($_ -split '\|')[0] })
+    foreach ($id in $m13Ids) { foreach ($z in 'normal', 'larger') { foreach ($s in '100', '150') { $required += "matrix-m13-$id-$z-$s" } } }
+    $m13Extras = @([regex]::Matches((Get-Content (Join-Path $root 'tests\NetPulse.UiTests\M13MatrixTests.cs') -Encoding UTF8 -Raw), '\{ "(m13-[a-z0-9-]+)", "m') | ForEach-Object { $_.Groups[1].Value })
+    if ($m13Extras.Count -eq 0) { throw 'M13 추가 장면 목록을 읽지 못했습니다.' }
+    foreach ($n in $m13Extras) { $required += "matrix-$n" }
     foreach ($c in 'measure-live', 'measure-outage', 'firstrun-detected', 'profile-ok', 'settings-normal', 'terms') { foreach ($t in 'dark', 'light') { $required += "contrast-m11-$c-$t" } }   # 설계 C2
     # M12 설계 F: 부품(단추·칩·배너)과 카드 본문 글의 화면 대비 (장면은 M12ContrastTests.Scenes와 같다)
     foreach ($c in 'measure-done', 'measure-startfail', 'firstrun-detected', 'profile-locked', 'records-list', 'settings-about') { foreach ($t in 'dark', 'light') { $required += "contrast-m12-$c-$t" } }
@@ -225,7 +231,7 @@ if (Test-Path $g5Dir) {
     # M2 회귀 매트릭스는 따로 센다: M5 결과가 합쳐져 M2 캡처 누락을 가리지 않게 (G4 M5 1라운드 C3)
     # M6 결과도 M2 수에 섞이지 않게 뺀다
     # M10 결과도 M2 수에 섞이지 않게 뺀다 ([2-8])
-    $m2Matrix = @($matrix | Where-Object { -not $_.Name.StartsWith('matrix-m5-') -and -not $_.Name.StartsWith('matrix-m6-') -and -not $_.Name.StartsWith('matrix-m7-') -and -not $_.Name.StartsWith('matrix-m8-') -and -not $_.Name.StartsWith('matrix-m9-') -and -not $_.Name.StartsWith('matrix-m10-') -and -not $_.Name.StartsWith('matrix-m11-') -and -not $_.Name.StartsWith('matrix-m12-') })
+    $m2Matrix = @($matrix | Where-Object { -not $_.Name.StartsWith('matrix-m5-') -and -not $_.Name.StartsWith('matrix-m6-') -and -not $_.Name.StartsWith('matrix-m7-') -and -not $_.Name.StartsWith('matrix-m8-') -and -not $_.Name.StartsWith('matrix-m9-') -and -not $_.Name.StartsWith('matrix-m10-') -and -not $_.Name.StartsWith('matrix-m11-') -and -not $_.Name.StartsWith('matrix-m12-') -and -not $_.Name.StartsWith('matrix-m13-') })
     $captures = @(Get-ChildItem $env:NETPULSE_UITEST_OUT -Filter *.png | Sort-Object Name | ForEach-Object { [ordered]@{ file = "ui/captures/$($_.Name)"; sha256 = Get-Sha256Text $_.FullName } })
     $bench = & $read 'bench'
     $g5 = [ordered]@{
@@ -247,6 +253,8 @@ if (Test-Path $g5Dir) {
         m11Extras      = $m11Extras.Count
         m12Scenes      = $m12Ids.Count
         m12Extras      = $m12Extras.Count
+        m13Scenes      = $m13Ids.Count
+        m13Extras      = $m13Extras.Count
         benchLegal     = & $read 'bench-legal' 
         flowReport     = & $read 'flow-report'
         benchReport    = & $read 'bench-report'

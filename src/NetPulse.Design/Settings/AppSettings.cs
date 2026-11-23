@@ -5,10 +5,20 @@ namespace NetPulse.Design.Settings;
 
 public enum ThemePreference { Dark, Light, System }
 
+/// <summary>앱 글자 크기 (M13 설계 D): 보통 1.0, 크게 1.15, 아주 크게 1.3. Windows 텍스트 크기와 따로다 (그것은 WinUI가 적용).</summary>
+public enum TextSize { Normal, Large, Larger }
+
+public static class TextSizes
+{
+    public static double Factor(TextSize s) => s switch { TextSize.Large => 1.15, TextSize.Larger => 1.3, _ => 1.0 };
+    public static string Key(TextSize s) => s switch { TextSize.Large => "large", TextSize.Larger => "larger", _ => "normal" };
+    public static TextSize? Parse(string? key) => key switch { "normal" => TextSize.Normal, "large" => TextSize.Large, "larger" => TextSize.Larger, _ => null };
+}
+
 public enum SettingsLoadStatus { Loaded, Missing, Corrupt, UnknownVersion, Migrated }
 
-/// <summary>화면 설정 (M2 설계 5.1). 설정 파일의 <c>look</c> 묶음.</summary>
-public sealed record AppSettings(ThemePreference Theme, bool Aurora, bool ReduceEffects, bool ReduceMotion)
+/// <summary>화면 설정 (M2 설계 5.1). 설정 파일의 <c>look</c> 묶음. <see cref="TextSize"/>는 M13 (바꾸면 다음 실행부터).</summary>
+public sealed record AppSettings(ThemePreference Theme, bool Aurora, bool ReduceEffects, bool ReduceMotion, TextSize TextSize = TextSize.Normal)
 {
     /// <summary>첫 실행: 다크, 오로라 끔, 효과·움직임 줄이기 끔.</summary>
     public static readonly AppSettings Default = new(ThemePreference.Dark, false, false, false);
@@ -113,6 +123,7 @@ public static class SettingsFormat
             {
                 ["theme"] = s.Look.Theme switch { ThemePreference.Light => "light", ThemePreference.System => "system", _ => "dark" },
                 ["aurora"] = s.Look.Aurora, ["reduceEffects"] = s.Look.ReduceEffects, ["reduceMotion"] = s.Look.ReduceMotion,
+                ["textSize"] = TextSizes.Key(s.Look.TextSize),
             },
             ["resident"] = new JsonObject
             {
@@ -189,8 +200,15 @@ public static class SettingsFormat
         if (o["theme"] is JsonValue tv && tv.TryGetValue<string>(out var t) && t switch { "dark" => true, "light" => true, "system" => true, _ => false })
             theme = t switch { "light" => ThemePreference.Light, "system" => ThemePreference.System, _ => ThemePreference.Dark };
         else repaired.Add(prefix + "theme");
+        // 글자 크기 (M13): 칸이 없으면(옛 파일) 보통, 고치지 않은 것으로 본다. 값이 틀리면 보통 + 고친 칸
+        var size = d.TextSize;
+        if (o["textSize"] is JsonNode sn)
+        {
+            if (sn is JsonValue sv && sv.TryGetValue<string>(out var sk) && TextSizes.Parse(sk) is { } parsed) size = parsed;
+            else repaired.Add(prefix + "textSize");
+        }
         return new AppSettings(theme, Bool(o, "aurora", d.Aurora, prefix, repaired), Bool(o, "reduceEffects", d.ReduceEffects, prefix, repaired),
-            Bool(o, "reduceMotion", d.ReduceMotion, prefix, repaired));
+            Bool(o, "reduceMotion", d.ReduceMotion, prefix, repaired), size);
     }
 
     private static ResidentSettings ReadResident(JsonObject o, List<string> repaired)

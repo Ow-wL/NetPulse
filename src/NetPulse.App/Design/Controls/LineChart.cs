@@ -46,7 +46,7 @@ public sealed class LineChart : GroupPanel
         double w = ActualWidth, h = ActualHeight;
         canvas.Children.Clear();
         if (w <= 0 || h <= 0 || primary.Length < 2) return;
-        double plotH = h - Typography.Caption.Size - ChartStyle.AxisGap;
+        double plotH = h - Fonts.MeasuredLine(Typography.Caption) - ChartStyle.AxisGap;   // 실제 글자 높이만큼 (M13 D)
         double X(int i) => w * i / (primary.Length - 1);
         double Y(double v) => plotH - Math.Min(v, max) / max * plotH;
 

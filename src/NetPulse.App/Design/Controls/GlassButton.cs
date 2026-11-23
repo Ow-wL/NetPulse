@@ -54,7 +54,8 @@ public sealed class GlassButton : Button
 
         double height = kind == ButtonKind.Icon ? Size.ControlM : Size.ControlM;
         // 여백은 내용 줄에 두고 덮개는 버튼 전체를 덮는다 (포인터 올림이 버튼 전체에 보이게)
-        row.Margin = kind == ButtonKind.Icon ? new Thickness(0) : new Thickness(Space.S5, 0, Space.S5, 0);
+        // 위아래 여백은 글자가 커져 버튼이 높아질 때만 보인다 (기본 크기에서는 최소 높이 안에 들어간다)
+        row.Margin = kind == ButtonKind.Icon ? new Thickness(0) : new Thickness(Space.S5, Space.S1, Space.S5, Space.S1);
         var padding = new Thickness(0);
         hover = new Border { Background = ui.Brushes.Faint, CornerRadius = new CornerRadius(Radius.Inner), Opacity = 0, IsHitTestVisible = false };
         inner = new Grid();
@@ -69,8 +70,9 @@ public sealed class GlassButton : Button
             Padding = padding,
             Child = inner,
         };
-        body.Height = height;
-        if (kind == ButtonKind.Icon) body.Width = height;
+        // 글자 단추는 최소 높이만 정한다 (M13 설계 D): 앱 글자 크기·Windows 텍스트 크기가 커지면 글에 맞춰 높아진다. 아이콘 단추는 정사각형 고정
+        if (kind == ButtonKind.Icon) body.Height = body.Width = height;
+        else body.MinHeight = height;
         // 비활성 점선 테두리는 바탕 위 맨 위 층 (보조 단추는 유리 테두리 자리에 겹친다)
         disabledEdge = new Rectangle
         {

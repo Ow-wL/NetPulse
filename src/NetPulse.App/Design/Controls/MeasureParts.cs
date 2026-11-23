@@ -139,7 +139,7 @@ public sealed class GradeRing : GroupPanel
         track = new Ellipse { Stroke = ui.Brushes.Faint, StrokeThickness = Size.GradeRingStroke };
         arc = new Microsoft.UI.Xaml.Shapes.Path { StrokeThickness = Size.GradeRingStroke, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         letter = Fonts.Text("–", Typography.Display, ui.Brushes.Ink);
-        caption = Fonts.Text("", Typography.Caption, ui.Brushes.Muted);
+        caption = Fonts.Text("", Typography.FigureCaption, ui.Brushes.Muted);   // 고리 크기가 고정이라 상한 (M13 D)
         var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         letter.HorizontalAlignment = caption.HorizontalAlignment = HorizontalAlignment.Center;
         center.Children.Add(letter);

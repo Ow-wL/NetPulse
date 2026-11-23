@@ -166,7 +166,28 @@ public static class Fonts
             FontWeightToken.SemiBold => (SemiBold, FontWeights.SemiBold),
             _ => (Regular, FontWeights.Normal),
         };
-        t.LineHeight = style.Size * style.LineHeight;
-        t.LineStackingStrategy = Microsoft.UI.Xaml.LineStackingStrategy.BlockLineHeight;
+        if (style.AutoLine)
+        {
+            // 글꼴 기준 자동 줄 높이 (M13 설계 D [r2-6]): Windows 텍스트 크기를 WinUI가 줄 높이까지 함께 적용한다
+            t.LineHeight = 0;
+            t.LineStackingStrategy = Microsoft.UI.Xaml.LineStackingStrategy.MaxHeight;
+        }
+        else
+        {
+            t.LineHeight = style.Size * style.LineHeight;
+            t.LineStackingStrategy = Microsoft.UI.Xaml.LineStackingStrategy.BlockLineHeight;
+        }
+    }
+
+    /// <summary>
+    /// 그 글자 단계 한 줄이 실제로 차지하는 높이 (앱 글자 크기와 Windows 텍스트 크기까지 반영, M13 설계 D).
+    /// 그래프 축 여백처럼 글자 자리를 미리 비워 두는 곳은 글자 크기 값 대신 이것을 쓴다.
+    /// </summary>
+    public static double MeasuredLine(TypeStyle style)
+    {
+        var t = new TextBlock { Text = "0가" };
+        Apply(t, style);
+        t.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Max(t.DesiredSize.Height, style.Size);
     }
 }

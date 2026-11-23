@@ -72,11 +72,21 @@ public sealed class SettingsScreen : Screen
             Context.SetRevealOrigin(theme.Item(v));
             Ui.Effects.UpdateSettings(Ui.Effects.Settings with { Theme = v switch { "light" => ThemePreference.Light, "system" => ThemePreference.System, _ => ThemePreference.Dark } }, persist: true);
         };
+        // 글자 크기 (M13 설계 D): 화면을 다시 만들어야 해서 다음 실행부터. 지금 실행의 크기와 다르면 안내
+        var textSize = new SegmentedChoice(Ui, "settings.textSize", "글자 크기", [("normal", "보통"), ("large", "크게"), ("larger", "아주 크게")], TextSizes.Key(s.TextSize));
+        textSizeNote = Fonts.Wrapped("", Typography.Caption, Ui.Brushes.Muted);
+        AutomationProperties.SetAutomationId(textSizeNote, "settings.textSize.note");
+        textSize.Changed += v =>
+        {
+            if (TextSizes.Parse(v) is { } picked) UpdateLook(x => x with { TextSize = picked });
+            RenderTextSizeNote();
+        };
+        RenderTextSizeNote();
         var aurora = Toggle("settings.aurora", "연한 오로라", s.Aurora, v => UpdateLook(x => x with { Aurora = v }));
         var effects = Toggle("settings.reduceEffects", "효과 줄이기 (유리 대신 불투명한 표면)", s.ReduceEffects, v => UpdateLook(x => x with { ReduceEffects = v }));
         var motion = Toggle("settings.reduceMotion", "움직임 줄이기", s.ReduceMotion, v => UpdateLook(x => x with { ReduceMotion = v }));
         (appearance, var appearanceBody) = ScreenParts.Card(Ui, "settings.appearance", "화면 표시", "Windows의 투명 효과·애니메이션 설정도 따릅니다");
-        appearanceBody.Set(Stack(theme, aurora, effects, motion));
+        appearanceBody.Set(Stack(theme, textSize, textSizeNote, aurora, effects, motion));
 
         // ---- 상주와 알림 ----
         var r = Store.Current.Resident;
@@ -262,6 +272,17 @@ public sealed class SettingsScreen : Screen
     }
 
     private void UpdateLook(Func<AppSettings, AppSettings> change) => Ui.Effects.UpdateSettings(change(Ui.Effects.Settings), persist: true);
+
+    private readonly TextBlock textSizeNote;
+
+    /// <summary>글자 크기 안내: 고른 크기가 지금 실행과 다르면 다시 시작하라고, 같으면 Windows 텍스트 크기와의 관계만.</summary>
+    private void RenderTextSizeNote()
+    {
+        bool pending = Math.Abs(TextSizes.Factor(Ui.Effects.Settings.TextSize) - Typography.Scale) > 0.001;
+        textSizeNote.Text = pending ? $"앱을 다시 시작하면 바뀝니다. Windows 설정의 텍스트 크기도 함께 적용됩니다."
+            : "Windows 설정(접근성 > 텍스트 크기)의 텍스트 크기도 함께 적용됩니다.";
+        Context.QueueDiag();
+    }
 
     private void UpdateResident(Func<ResidentSettings, ResidentSettings> change)
     {
@@ -514,6 +535,9 @@ public sealed class SettingsScreen : Screen
     public override object? Diag() => new
     {
         persist = Store.CanPersist,
+        // 글자 크기 (M13 설계 D): 저장된 값, 이번 실행 배율, 본문 크기, 안내 (UI 시험이 다시 시작 안내와 배율을 본다)
+        text = new { saved = TextSizes.Key(Ui.Effects.Settings.TextSize), scale = Typography.Scale, body = Typography.Body.Size, note = textSizeNote.Text },
+        legacy = new { readOnly = Context.Host.World.ReadOnlyRecordPaths.Count, migration = R.Migration?.State, retryVisible = migrationRetry.Visibility == Visibility.Visible, note = migrationNote },
         records = new
         {
             state = state.ToString(),

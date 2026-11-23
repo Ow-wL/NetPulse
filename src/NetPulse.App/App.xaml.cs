@@ -105,6 +105,8 @@ public partial class App : Application
             NetPulse.App.Legal.LegalTexts.FailForTest = options.NoticesFail;
             TestHolds.Configure(options);
         }
+        // 앱 글자 크기 (M13 설계 D): 사용 조건 창은 설정을 읽기 전이라 실행 인수만 따른다 (설정 값은 동의 뒤 로드에서)
+        NetPulse.Design.Tokens.Typography.SetScale(TextSizes.Factor(options.TextSize ?? TextSize.Normal));
         SingleInstance? owner = null;
         uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         if (!options.Showcase)
@@ -159,6 +161,9 @@ public partial class App : Application
         if (options.Theme is { } t) look = look with { Theme = t };
         if (options.Aurora is { } a) look = look with { Aurora = a };
         if (look != settings.Current.Look) settings = new SettingsStore(options.UserData, load with { Settings = load.Settings with { Look = look } });
+        // 글자 크기는 화면을 만들기 전에 한 번 (실행 인수가 있으면 그것, 저장하지 않음). 바꾸면 다음 실행부터
+        NetPulse.Design.Tokens.Typography.SetScale(TextSizes.Factor(options.TextSize ?? settings.Current.Look.TextSize));
+        log.Write("textSize", new { size = TextSizes.Key(options.TextSize ?? settings.Current.Look.TextSize), overridden = options.TextSize is not null });
         if (options.Showcase)
         {
             LaunchShowcase(options, log, settings);
