@@ -185,7 +185,12 @@ public sealed class SettingsScreen : Screen
             Context.Log.Write("legal", new { step = "opened", items = view.Items?.Count });
         };
         (about, var aboutBody) = ScreenParts.Card(Ui, "settings.about", "정보", null);
-        aboutBody.Set(Stack(chips, Fonts.Wrapped("Copyright (c) 2026 Ow-wL. 함께 들어 있는 구성요소의 조건은 라이선스와 고지에서 볼 수 있습니다.", Typography.Caption, Ui.Brushes.Muted), legalButton));
+        var guideAgain = new GlassButton(Ui, ButtonKind.Secondary, "settings.about.guide", "초기 가이드 다시 보기", Icons.Question);
+        guideAgain.Click += (_, _) => FirstGuide.Show(Context, guideAgain);   // M13 설계 E
+        var aboutButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S3 };
+        aboutButtons.Children.Add(legalButton);
+        aboutButtons.Children.Add(guideAgain);
+        aboutBody.Set(Stack(chips, Fonts.Wrapped("Copyright (c) 2026 Ow-wL. 함께 들어 있는 구성요소의 조건은 라이선스와 고지에서 볼 수 있습니다.", Typography.Caption, Ui.Brushes.Muted), aboutButtons));
 
         foreach (var card in new UIElement[] { appearance, resident, records, diagnosis, measurement, about }) stack.Children.Add(card);
         var scroll = new ScrollViewer { Content = stack, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, Space.S3, Space.S5) };

@@ -110,7 +110,10 @@ public sealed class AppDriver : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static AppDriver LaunchCore(string? userData, bool inject, string[] args, bool consent = true)
+    /// <summary>초기 가이드를 막지 않고 띄운다 (M13 설계 E 시험: 설정 값대로 보이는지).</summary>
+    public static AppDriver LaunchGuideDefault(string userData, params string[] args) => LaunchCore(userData, inject: true, args, guideOff: false);
+
+    private static AppDriver LaunchCore(string? userData, bool inject, string[] args, bool consent = true, bool guideOff = true)
     {
         bool owns = userData is null;
         userData ??= NewUserData();
@@ -118,6 +121,8 @@ public sealed class AppDriver : IDisposable
         var info = new ProcessStartInfo(Executable) { UseShellExecute = false };
         foreach (var a in args) info.ArgumentList.Add(a);
         if (inject && !args.Contains("--showcase")) { info.ArgumentList.Add("--close-to-tray"); info.ArgumentList.Add("off"); }
+        // M13 설계 E: 기존 장면·흐름이 초기 가이드에 가리지 않게 (가이드 시험은 --guide를 직접 준다)
+        if (guideOff && !args.Contains("--guide") && !args.Contains("--showcase")) { info.ArgumentList.Add("--guide"); info.ArgumentList.Add("off"); }
         info.ArgumentList.Add("--user-data");
         info.ArgumentList.Add(userData);
         var startedUtc = DateTime.UtcNow;

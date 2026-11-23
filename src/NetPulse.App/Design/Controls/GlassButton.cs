@@ -108,6 +108,13 @@ public sealed class GlassButton : Button
         disabledEdge.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>글자를 바꾼다 (화면 읽기 이름도 함께). 아이콘 단추는 이름만.</summary>
+    public void SetLabel(string label)
+    {
+        if (labelText is not null) labelText.Text = label;
+        AutomationProperties.SetName(this, label);
+    }
+
     /// <summary>아이콘 요소 (없으면 null). 펼침 화살표처럼 상태에 따라 돌릴 때 쓴다.</summary>
     public FrameworkElement? IconElement { get; }
 

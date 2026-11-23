@@ -41,6 +41,7 @@ public sealed partial class AppShell : Window
     private readonly ToastHost toasts;
     private readonly DialogHost dialog;
     private readonly Button helpButton;
+    private ScreenContext? screenContext;   // 진단 값에서 초기 가이드 상태를 읽는다 (M13 설계 E)
     private string? helpLast;   // 도움말 단추의 마지막 결과 (file, dry-run, fallback-missing, fallback-failed) — 진단 값
 
     /// <summary>
@@ -140,6 +141,7 @@ public sealed partial class AppShell : Window
             Memos = memos, OpenRecord = OpenRecord, OpenReport = OpenReport, OpenCompare = OpenCompare, WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this),
             Settings = settings, Resident = services, TrayAvailable = () => TrayAvailable,
         };
+        screenContext = context;
         screens.Register("home", () => new HomeScreen(context));
         screens.Register("measure", () => new MeasureScreen(context));
         screens.Register("firstrun", () => new FirstRunScreen(context));

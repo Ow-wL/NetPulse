@@ -165,7 +165,8 @@ public sealed class FirstRunScreen : Screen
         {
             string why = result.Status switch
             {
-                DetectionStatus.NoNetwork => "작동 중인 네트워크 연결이 없습니다. 케이블이나 Wi‑Fi 연결을 확인한 뒤 다시 확인하세요.",
+                // M13 설계 C2 (과제 시험 8): 무엇을 하면 되는지 순서대로 (인터넷 없이 따라 할 수 있게)
+                DetectionStatus.NoNetwork => "작동 중인 네트워크 연결이 없습니다. " + NetPulse.Core.Presentation.ResultGuide.Offline.Body + " 연결한 뒤 [다시 확인]을 누르세요.",
                 _ => result.Notice ?? "연결 정보를 읽지 못했습니다. 다시 확인하세요.",
             };
             stack.Children.Add(ScreenParts.Message(Ui, "firstrun.problem", Icons.Alert, Ui.Brushes.Warn, "측정 대상을 정하지 못했습니다", why));
@@ -186,6 +187,8 @@ public sealed class FirstRunScreen : Screen
             stack.Children.Add(Row("firstrun.saved", "측정 설정", $"저장한 측정 설정 \"{savedProfile.Name}\" · 측정 시간 {NetPulse.Core.Presentation.TimelineModel.Seconds((long)savedProfile.Duration.TotalMilliseconds)}"));
         durationRow.Visibility = Context.Host.CurrentProfile is null ? Visibility.Visible : Visibility.Collapsed;
         body.Set(stack, "normal");
+        // 초기 가이드 (M13 설계 E): 제안이 보인 뒤, [이대로 측정 시작]을 누르기 전에 한 번
+        FirstGuide.ShowIfNeeded(Context, startButton);
         var notes = new StackPanel { Spacing = Space.S2 };
         if (result.Virtual == Tristate.Yes)
             notes.Children.Add(new Banner(Ui, "firstrun.virtual", BannerKind.Warn, "VPN이나 가상 어댑터를 통해 연결된 것 같습니다. 측정 결과가 실제 회선과 다를 수 있습니다."));

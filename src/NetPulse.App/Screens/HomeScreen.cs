@@ -40,7 +40,8 @@ public sealed class HomeScreen : Screen
     private readonly PathMapPanel map;
     private readonly TimelinePanel timeline;
     private readonly CardBody chartBody, recentBody;
-    private readonly GroupPanel heroCard, mapCard, chartCard, recentCard, diagCard;
+    private readonly GroupPanel heroCard, mapCard, chartCard, recentCard, diagCard, tasksCard;
+    private readonly GlassButton taskRecord;   // 작업 갈래 2의 단추 (측정 상태에 따라 글이 바뀐다)
     private readonly Grid side = new() { RowSpacing = Space.S5 };
     private readonly CardBody diagBody;
     private string diagKey = "";
@@ -72,6 +73,42 @@ public sealed class HomeScreen : Screen
         };
         Grid.SetRow(scroll, 1);
         Children.Add(scroll);
+
+        // 작업 세 갈래 (M13 설계 C·C2, 과제 시험 2·6): 기능 이름이 아니라 "지금 하려는 일"에서 출발한다
+        var taskQuick = new GlassButton(Ui, ButtonKind.Secondary, "home.task.quick.go", "빠른 진단 시작", Icons.Diagnose);
+        taskQuick.Click += (_, _) => { Context.Diagnosis.StartDiagnosis(); Context.Navigate("diagnose", null); };
+        taskRecord = new GlassButton(Ui, ButtonKind.Primary, "home.task.record.go", "측정 시작", Icons.Play);
+        taskRecord.Click += async (_, _) =>
+        {
+            var st = Context.Host.Snapshot.State;
+            if (st == HostState.NoProfile) { Context.Navigate("firstrun", null); return; }
+            if (st != HostState.Idle) { Context.Navigate("measure", null); return; }
+            if (await Context.Host.StartAsync()) Context.Navigate("measure", chartCard);
+        };
+        var taskRecords = new GlassButton(Ui, ButtonKind.Secondary, "home.task.records.go", "기록 보기", Icons.Menu);
+        taskRecords.Click += (_, _) => Context.Navigate("records", null);
+        var tiles = new Grid { ColumnSpacing = Space.S5, RowSpacing = Space.S4 };
+        var tileList = new[]
+        {
+            Tile("home.task.quick", "지금 인터넷이 이상하면", "짧게 확인 (보통 1분 안). 내 PC·공유기·인터넷 쪽을 차례로 보고 어디부터 볼지 알려 줍니다.", taskQuick),
+            Tile("home.task.record", "게임 중에 가끔 렉이 오면", "켜 두고 게임하다 렉을 느끼면 [렉 순간 표시](Ctrl+M). 기본 10분, 중간에 멈춰도 기록이 남고, 창을 닫아도 트레이에서 계속 잽니다.", taskRecord),
+            Tile("home.task.records", "끊긴 기록을 보거나 보내려면", "지난 측정의 요약과 다음에 해 볼 것, 주소를 가린 리포트와 통신사 문의 요약.", taskRecords),
+        };
+        tileHosts = tileList;
+        var scope = Fonts.Wrapped("게임별 점검은 아직 없습니다. 지금은 공유기와 인터넷 쪽 대상까지의 응답을 1초마다 잽니다 (게임 서버는 재지 않음).", Typography.Caption, Ui.Brushes.Muted);
+        AutomationProperties.SetAutomationId(scope, "home.scope");
+        var lagTypes = new GlassButton(Ui, ButtonKind.Ghost, "home.lagtypes", "이 앱이 가릴 수 있는 렉", Icons.Question);
+        lagTypes.Click += (_, _) => Context.Dialog.OpenContent(lagTypes, "렉의 종류와 이 앱이 가릴 수 있는 것", LagTypes(), "닫기", Size.GuideWidth, 420);
+        var scopeRow = new StackPanel { Spacing = Space.S2 };
+        scopeRow.Children.Add(scope);
+        scopeRow.Children.Add(lagTypes);
+        tasksStack = new StackPanel { Spacing = Space.S4 };
+        tasksStack.Children.Add(tiles);
+        tasksStack.Children.Add(scopeRow);
+        tilesGrid = tiles;
+        tasksCard = new GroupPanel("home.tasks", "무엇을 할까요");
+        tasksCard.Children.Add(Ui.Glass.Surface(GlassLevel.Content, tasksStack, Radius.Outer, new Thickness(Space.S6)));
+        grid.Children.Add(tasksCard);
 
         // 큰 카드
         ring = new GradeRing(Ui, "home.grade");
@@ -155,7 +192,60 @@ public sealed class HomeScreen : Screen
         Context.Recent.Changed += () => DispatcherQueue.TryEnqueue(() => { if (!Context.IsClosing() && Visibility == Visibility.Visible) Render(Context.Host.Snapshot); });
     }
 
-    public override IReadOnlyList<UIElement> Parts => [header, heroCard, mapCard, chartCard, diagCard, recentCard];
+    public override IReadOnlyList<UIElement> Parts => [header, tasksCard, heroCard, mapCard, chartCard, diagCard, recentCard];
+
+    private readonly StackPanel tasksStack;
+    private readonly Grid tilesGrid;
+    private readonly FrameworkElement[] tileHosts;
+
+    /// <summary>작업 갈래 하나: 제목·한두 줄 설명·단추.</summary>
+    private FrameworkElement Tile(string id, string title, string body, GlassButton action)
+    {
+        var stack = new StackPanel { Spacing = Space.S2 };
+        stack.Children.Add(Fonts.Wrapped(title, Typography.Label, Ui.Brushes.Ink));
+        stack.Children.Add(Fonts.Wrapped(body, Typography.Caption, Ui.Brushes.Muted));
+        stack.Children.Add(action);
+        var group = new GroupPanel(id, title);
+        group.Children.Add(stack);
+        return group;
+    }
+
+    /// <summary>작업 갈래 배치: 넓으면 세 칸, 좁으면 세로로.</summary>
+    private void ArrangeTiles(bool wide)
+    {
+        tilesGrid.Children.Clear();
+        tilesGrid.ColumnDefinitions.Clear();
+        tilesGrid.RowDefinitions.Clear();
+        for (int i = 0; i < tileHosts.Length; i++)
+        {
+            if (wide) { tilesGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); Place(tileHosts[i], 0, i); }
+            else { tilesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); Place(tileHosts[i], i, 0); }
+            tilesGrid.Children.Add(tileHosts[i]);
+        }
+    }
+
+    /// <summary>렉의 종류와 이 앱이 가릴 수 있는 것 (M13 설계 C, A8).</summary>
+    private UIElement LagTypes()
+    {
+        var stack = new StackPanel { Spacing = Space.S3 };
+        foreach (var (id, name, text) in new[]
+        {
+            ("disconnect", "연결 끊김·튕김", "내 PC·공유기·인터넷 쪽 중 어디서 응답이 없었는지 근거를 남깁니다."),
+            ("jitter", "지연이 들쭉날쭉 (핑 튐)", "공유기·인터넷 쪽 대상까지의 지연으로 봅니다. 게임 서버까지의 지연은 아닙니다."),
+            ("server", "게임 서버만 느림", "가릴 수 없습니다. 게임 서버는 재지 않습니다. 게임사의 서버 상태 공지를 확인해 보세요."),
+            ("frames", "화면 버벅임 (프레임 저하)", "네트워크가 아닌 PC 쪽 문제일 수 있어 가릴 수 없습니다."),
+            ("input", "입력이 늦게 먹힘", "네트워크가 아닌 장치·PC 쪽 문제일 수 있어 가릴 수 없습니다."),
+        })
+        {
+            var box = new StackPanel { Spacing = Space.S0 };
+            box.Children.Add(Fonts.Wrapped(name, Typography.Label, Ui.Brushes.Ink));
+            box.Children.Add(Fonts.Wrapped(text, Typography.Body, Ui.Brushes.Ink));
+            var group = new GroupPanel("home.lagtypes." + id, name + ". " + text);
+            group.Children.Add(box);
+            stack.Children.Add(group);
+        }
+        return stack;
+    }
     public override TimelinePanel? SettleTimeline => timeline;   // "그리기 끝남" 타임라인 조건 (M12 G1-B)
 
     private bool? twoColumns;
@@ -172,14 +262,19 @@ public sealed class HomeScreen : Screen
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            Place(heroCard, 0, 0); Place(mapCard, 0, 1); Place(chartCard, 1, 0); Place(side, 1, 1);
+            Place(tasksCard, 0, 0); Grid.SetColumnSpan(tasksCard, 2);
+            Place(heroCard, 1, 0); Place(mapCard, 1, 1); Place(chartCard, 2, 0); Place(side, 2, 1);
+            ArrangeTiles(true);
         }
         else
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            for (int i = 0; i < 4; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Place(heroCard, 0, 0); Place(mapCard, 1, 0); Place(chartCard, 2, 0); Place(side, 3, 0);
+            for (int i = 0; i < 5; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Place(tasksCard, 0, 0); Grid.SetColumnSpan(tasksCard, 1);
+            Place(heroCard, 1, 0); Place(mapCard, 2, 0); Place(chartCard, 3, 0); Place(side, 4, 0);
+            ArrangeTiles(false);
         }
     }
 
@@ -197,6 +292,9 @@ public sealed class HomeScreen : Screen
         header.SetOverline(LiveSummary.Date(now));
         RenderProfile.Time("home.chips", () => RenderChips(s));
         RenderProfile.Time("home.hero", () => RenderHero(s, now));
+        taskRecord.SetLabel(s.State switch { HostState.NoProfile => "첫 실행 안내 열기", HostState.Idle => "측정 시작", _ => "측정 화면 보기" });
+        // 초기 가이드 (M13 설계 E): 첫 실행 화면을 건너뛴 사용자(측정 설정을 이어받음 등)는 첫 홈에서 한 번
+        if (s.State != HostState.NoProfile && Visibility == Visibility.Visible) FirstGuide.ShowIfNeeded(Context, taskRecord);
         RenderProfile.Time("home.map", () => map.Show(s.Map));
         lastSnapshot = s;
         RenderTimeline(s, now);

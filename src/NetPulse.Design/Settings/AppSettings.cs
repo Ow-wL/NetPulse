@@ -59,10 +59,21 @@ public sealed record DiagnosisPrefs(IReadOnlyList<string>? TcpTargets, IReadOnly
     public static readonly DiagnosisPrefs Default = new(null, null);
 }
 
-/// <summary>설정 파일 2판의 내용 전체.</summary>
-public sealed record SettingsFile(AppSettings Look, ResidentSettings Resident, RecordsSettings Records, DiagnosisPrefs Diagnosis)
+/// <summary>
+/// 초기 가이드 (M13 설계 E). <see cref="SeenAt"/>은 처음 본(또는 건너뛴) 시각(ISO 8601), 없으면 아직 안 봄. <see cref="Skipped"/>는 끝까지 보지 않고 닫음.
+/// </summary>
+public sealed record GuideState(string? SeenAt, bool Skipped)
+{
+    public static readonly GuideState Default = new(null, false);
+    public bool Seen => SeenAt is not null;
+}
+
+/// <summary>설정 파일 2판의 내용 전체. <see cref="Guide"/>는 M13 (칸이 없는 옛 파일은 아직 안 봄).</summary>
+public sealed record SettingsFile(AppSettings Look, ResidentSettings Resident, RecordsSettings Records, DiagnosisPrefs Diagnosis, GuideState? Guide = null)
 {
     public static readonly SettingsFile Default = new(AppSettings.Default, ResidentSettings.Default, RecordsSettings.Default, DiagnosisPrefs.Default);
+
+    public GuideState GuideOrDefault => Guide ?? GuideState.Default;
 }
 
 /// <summary>읽은 결과. <see cref="Repaired"/>는 기본값으로 바꾼 칸 이름(값은 남기지 않는다).</summary>
@@ -108,7 +119,8 @@ public static class SettingsFormat
             ReadLook(root["look"] as JsonObject ?? Missing(repaired, "look"), "look.", repaired),
             ReadResident(root["resident"] as JsonObject ?? Missing(repaired, "resident"), repaired),
             ReadRecords(root["records"] as JsonObject ?? Missing(repaired, "records"), repaired),
-            ReadDiagnosis(root["diagnosis"] as JsonObject ?? Missing(repaired, "diagnosis"), repaired));
+            ReadDiagnosis(root["diagnosis"] as JsonObject ?? Missing(repaired, "diagnosis"), repaired),
+            ReadGuide(root["guide"], repaired));
         return new(file, SettingsLoadStatus.Loaded, null, repaired, (root["records"] as JsonObject)?.ToJsonString());
     }
 
@@ -142,6 +154,7 @@ public static class SettingsFormat
                 ["tcpTargets"] = Strings(s.Diagnosis.TcpTargets),
                 ["domains"] = Strings(s.Diagnosis.Domains),
             },
+            ["guide"] = new JsonObject { ["seenAt"] = s.GuideOrDefault.SeenAt, ["skipped"] = s.GuideOrDefault.Skipped },
         };
         return root.ToJsonString(Write);
     }
@@ -250,6 +263,22 @@ public static class SettingsFormat
         }
         else if (o[key] is not null) repaired.Add("records." + key);
         return list;
+    }
+
+    /// <summary>초기 가이드 (M13 설계 E). 칸이 없으면(옛 파일) 아직 안 봄, 고친 것으로 세지 않는다.</summary>
+    private static GuideState ReadGuide(JsonNode? node, List<string> repaired)
+    {
+        if (node is null) return GuideState.Default;
+        if (node is not JsonObject o) { repaired.Add("guide"); return GuideState.Default; }
+        string? seen = null;
+        if (o["seenAt"] is JsonValue sv)
+        {
+            if (sv.TryGetValue<string>(out var s) && DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out _)) seen = s;
+            else repaired.Add("guide.seenAt");
+        }
+        bool skipped = false;
+        if (o["skipped"] is JsonValue kv && !kv.TryGetValue(out skipped)) repaired.Add("guide.skipped");
+        return new GuideState(seen, skipped);
     }
 
     private static DiagnosisPrefs ReadDiagnosis(JsonObject o, List<string> repaired)
