@@ -61,6 +61,58 @@ public sealed class NavRail : GroupPanel
 
     public void Add(string id, string label, string icon) => Add(id, label, icon, items);
 
+    /// <summary>
+    /// 아래쪽 동작 항목 (M13 설계 F: 도움말). 화면을 고르지 않고 누르면 <paramref name="invoke"/>. 모양·초점 순서는 다른 항목과 같다.
+    /// </summary>
+    public Button AddAction(string id, string label, string icon, Action invoke)
+    {
+        var text = Fonts.Text(label, Typography.Label, ui.Brushes.Muted);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var iconEl = Icons.Make(icon, ui.Brushes.Muted, Size.IconM);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S3 };
+        row.Children.Add(iconEl);
+        row.Children.Add(text);
+        var bg = new Border { CornerRadius = new CornerRadius(Radius.Inner), Padding = new Thickness(Space.S3, Space.S3 - Space.S0, Space.S3, Space.S3 - Space.S0), Background = ui.Brushes.Transparent, Child = row };
+        var button = new Button
+        {
+            Template = Templates.Plain("Button"),
+            MinWidth = 0,
+            Content = bg,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            UseSystemFocusVisuals = true,
+            FocusVisualPrimaryBrush = ui.Brushes.FocusOuter,
+            FocusVisualSecondaryBrush = ui.Brushes.FocusInner,
+            FocusVisualPrimaryThickness = new Thickness(Size.FocusOuter),
+            FocusVisualSecondaryThickness = new Thickness(Size.FocusInner),
+        };
+        AutomationProperties.SetAutomationId(button, "nav." + id);
+        AutomationProperties.SetName(button, label);
+        void Refresh()
+        {
+            bool hover = button.IsPointerOver;
+            bg.Background = hover ? ui.Brushes.Faint : ui.Brushes.Transparent;
+            text.Foreground = hover ? ui.Brushes.Ink : ui.Brushes.Muted;   // 옅은 바탕 위에는 본문색 (대비)
+            if (iconEl is Viewbox { Child: Canvas { Children: [Microsoft.UI.Xaml.Shapes.Path p] } }) p.Stroke = hover ? ui.Brushes.Ink : ui.Brushes.Muted;
+        }
+        button.Click += (_, _) => invoke();
+        button.RegisterPropertyChangedCallback(ButtonBase.IsPointerOverProperty, (_, _) => Refresh());
+        button.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key is not (Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Up)) return;
+            int i = actions.IndexOf(button) + (e.Key == Windows.System.VirtualKey.Down ? 1 : -1);
+            Control? next = i < 0 ? order.LastOrDefault() : i < actions.Count ? actions[i] : null;
+            next?.Focus(FocusState.Keyboard);
+            e.Handled = true;
+        };
+        actions.Add(button);
+        bottom.Children.Add(button);
+        Refresh();
+        return button;
+    }
+
+    private readonly List<Button> actions = [];
+
     private void Add(string id, string label, string icon, StackPanel target)
     {
         var text = Fonts.Text(label, Typography.Label, ui.Brushes.Muted);
@@ -106,6 +158,7 @@ public sealed class NavRail : GroupPanel
             if (e.Key is not (Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Up)) return;
             int i = order.IndexOf(button) + (e.Key == Windows.System.VirtualKey.Down ? 1 : -1);
             if (i >= 0 && i < order.Count) order[i].Focus(FocusState.Keyboard);
+            else if (i == order.Count && actions.Count > 0) actions[0].Focus(FocusState.Keyboard);   // 맨 아래 선택 항목 다음은 동작 항목 (도움말)
             e.Handled = true;
         };
         byId[id] = button;

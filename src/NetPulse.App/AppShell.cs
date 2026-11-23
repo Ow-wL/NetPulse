@@ -40,6 +40,23 @@ public sealed partial class AppShell : Window
     private readonly ScreenHost screens;
     private readonly ToastHost toasts;
     private readonly DialogHost dialog;
+    private readonly Button helpButton;
+    private string? helpLast;   // 도움말 단추의 마지막 결과 (file, dry-run, fallback-missing, fallback-failed) — 진단 값
+
+    /// <summary>
+    /// 도움말 (M13 설계 F): 실행 파일 옆 도움말.html을 기본 브라우저로. 없거나 열지 못하면 앱 안 짧은 안내와 설명서 주소.
+    /// 시험(--help-dry-run)은 브라우저를 띄우지 않는다. 앱 기록에는 결과만 (경로 없음).
+    /// </summary>
+    private void OpenHelp()
+    {
+        var file = options.HelpMissing ? null : HelpLauncher.HelpFile();
+        bool opened = file is not null && (options.HelpDryRun || HelpLauncher.Open(file));
+        helpLast = opened ? (options.HelpDryRun ? "dry-run" : "file") : file is null ? "fallback-missing" : "fallback-failed";
+        log.Write("help", new { result = helpLast });
+        if (opened) toasts.Show(ToastKind.Info, "도움말을 열었습니다", "기본 브라우저에서 열립니다 (인터넷 없이 볼 수 있음).");
+        else dialog.OpenContent(helpButton, "도움말", HelpLauncher.FallbackContent(ui, fileMissing: file is null), "닫기", Size.GuideWidth, 420);
+        QueueDiag();
+    }
     private readonly TextBlock diag;
     private readonly Button layoutProbe;
     private readonly Button? holdRelease;
@@ -82,6 +99,7 @@ public sealed partial class AppShell : Window
         rail.Add("records", "기록", Icons.Menu);
         rail.Add("report", "리포트", Icons.Report);
         rail.AddBottom("settings", "설정", Icons.Settings);
+        helpButton = rail.AddAction("help", "도움말", Icons.Question, OpenHelp);   // M13 설계 F: 설정 아래
         statusDot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = Size.MarkerDot, Height = Size.MarkerDot, Fill = ui.Brushes.Muted, VerticalAlignment = VerticalAlignment.Center };
         statusTop = Fonts.Text("", Typography.Caption, ui.Brushes.Muted);
         statusBottom = Fonts.Text("", Typography.Label, ui.Brushes.Ink);

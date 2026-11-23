@@ -42,6 +42,10 @@ public sealed record StartupOptions
     /// (실제 기본 프로필의 이관은 인수 없이 기본 폴더끼리만 한다).
     /// </summary>
     public string? LegacyData { get; init; }
+    /// <summary>시험 전용 (M13 설계 F): 도움말 단추가 브라우저를 띄우지 않고 무엇을 열려 했는지만 남긴다. 데모 + 명시한 사용자 폴더에서만.</summary>
+    public bool HelpDryRun { get; init; }
+    /// <summary>시험 전용 (M13 설계 F): 도움말 파일이 없는 것처럼 (exe만 옮긴 경우). 데모 + 명시한 사용자 폴더에서만.</summary>
+    public bool HelpMissing { get; init; }
     /// <summary>시험 주입 (M8 설계 3.7·4.2): write·move(파일 쓰기 실패), leak(안전망 걸림), slow(내보내기 늦춤).</summary>
     public string? ReportFail { get; init; }
     /// <summary>측정 시작 직전에 멈춘다 (시작 중 화면)</summary>
@@ -142,6 +146,8 @@ public sealed record StartupOptions
                 "--open-record" => o with { OpenRecord = Next() },
                 "--report-out" => o with { ReportOut = Next() },
                 "--legacy-data" => o with { LegacyData = Next() },
+                "--help-dry-run" => o with { HelpDryRun = true },
+                "--help-missing" => o with { HelpMissing = true },
                 "--report-fail" => o with { ReportFail = Next() is "write" or "move" or "leak" or "slow" or "hold" or "hold-long" ? args[i] : throw new ArgumentException("write, move, leak, slow, hold, hold-long 중 하나") },
                 "--hold-start" => o with { HoldStart = true },
                 "--demo-mark" => o with { DemoMark = long.Parse(Next(), CultureInfo.InvariantCulture) },
@@ -189,7 +195,7 @@ public sealed record StartupOptions
             };
         }
         // 시험 주입은 데모 + 명시한 사용자 폴더가 둘 다 있어야 시작한다 (하나라도 없으면 거절, M10 설계 D3)
-        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout || o.LegacyData is not null) && !o.TestInjectionAllowed)
+        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout || o.LegacyData is not null || o.HelpDryRun || o.HelpMissing) && !o.TestInjectionAllowed)
             throw new ArgumentException("시험 주입 인수는 --demo와 --user-data를 함께 줄 때만 받습니다.");
         if (o.TestFinishBeforeLayout && !o.Start) throw new ArgumentException("--test-finish-before-layout은 --start와 함께만 받습니다.");
         if (o.LiveBalloonTest && (o.Demo is not null || Environment.GetEnvironmentVariable("NETPULSE_LIVE") != "1"))

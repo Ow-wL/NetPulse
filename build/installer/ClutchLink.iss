@@ -1,6 +1,6 @@
 ﻿; ClutchLink 설치 프로그램 (M13 설계 B). build/build.ps1이 게이트 빌드 exe와 같은 바이트를 입력으로 컴파일한다.
 ; 직접 컴파일하지 않는다: 입력 폴더(Stage)·출력 폴더(OutDir)·버전(AppVersion)을 /D로 받는다.
-;   Stage: ClutchLink.exe, LICENSE.txt, TERMS.txt, THIRD-PARTY-NOTICES.txt, 읽어보기.txt, setup-terms.txt(마법사 표시용 BOM 사본)
+;   Stage: ClutchLink.exe, LICENSE.txt, TERMS.txt, THIRD-PARTY-NOTICES.txt, 읽어보기.txt, 도움말.html, setup-terms.txt(마법사 표시용 BOM 사본)
 ; 형태: 사용자별 설치(관리자 권한 없음), Windows 11 22621 이상 x64, 한국어 마법사, 사용 조건은 보여 주기만(수락은 앱이 terms-2로 한 번),
 ; 바탕화면 바로가기(기본 켬)·시작 메뉴, 제거해도 기록·설정은 남김, 같은 AppId 갱신, 낮은 버전 덮어쓰기 막음,
 ; 실행 중이면 자동으로 닫지 않고 멈춤 (설치: 종료 코드 7, 제거: 0이 아닌 종료 코드).
@@ -76,6 +76,7 @@ Source: "{#Stage}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\TERMS.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\읽어보기.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\도움말.html"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\ClutchLink.exe"; WorkingDir: "{app}"

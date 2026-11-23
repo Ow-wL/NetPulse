@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   1. 사전 확인: 이미 설치돼 있거나(제거 등록 키) 바로가기가 있거나 ClutchLink가 실행 중이면 멈춘다 (실제 설치를 건드리지 않게).
-  2. 조용한 설치 (바탕화면 바로가기 포함): 종료 코드 0, 설치된 파일 5개 = zip 항목(해시), 설치된 exe = 무설치 exe = app exe,
+  2. 조용한 설치 (바탕화면 바로가기 포함): 종료 코드 0, 설치된 파일 = zip 항목 6개(해시), 설치된 exe = 무설치 exe = app exe,
      제거 등록(버전), 시작 메뉴·바탕화면 바로가기가 설치된 exe를 가리킴, 설치 폴더에 다른 파일 없음 (제거 프로그램 제외).
   3. 같은 버전 다시 설치(복구): 종료 코드 0, 해시 그대로.
   4. 낮은 버전 덮어쓰기 막음: 등록된 버전을 잠시 99.0.0으로 바꾸고 설치 → 0이 아닌 종료 코드, 파일 그대로 (등록 값은 되돌린다).
@@ -66,7 +66,7 @@ function Get-LinkTarget([string] $Path) {
 function Get-AppProcesses { @(Get-Process -Name ClutchLink -ErrorAction SilentlyContinue) }
 
 function Test-Installed([string] $Step) {
-    <# 설치 결과 확인: 파일 5개 = zip 항목, exe 3곳 같음, 다른 파일 없음, 등록, 바로가기 #>
+    <# 설치 결과 확인: 파일 = zip 항목, exe 3곳 같음, 다른 파일 없음, 등록, 바로가기 #>
     $check = [ordered]@{}
     $files = @(Get-ChildItem $appDir -File | ForEach-Object Name | Sort-Object)
     $expected = @(@($wantFiles.Keys) + 'unins000.dat', 'unins000.exe' | Sort-Object)

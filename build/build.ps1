@@ -108,12 +108,15 @@ try {
     $utf8 = New-Object Text.UTF8Encoding($false)
     $readme = (Get-Content (Join-Path $PSScriptRoot 'release-readme.txt') -Encoding UTF8 -Raw).Replace('{version}', $version).Replace("`r`n", "`n").Replace("`n", "`r`n")
     [IO.File]::WriteAllText((Join-Path $stage 'readme.txt'), $readme, $utf8)
+    # 오프라인 도움말 (M13 설계 F): 설명서를 한 파일로 (이미지 안에 넣음, 같은 입력이면 같은 바이트)
+    & (Join-Path $PSScriptRoot 'help.ps1') -Out (Join-Path $stage 'help.html') -Version $version
     $entries = @(
         @{ Name = 'ClutchLink.exe'; Source = (Join-Path $app 'ClutchLink.exe') },
         @{ Name = 'LICENSE.txt'; Source = (Join-Path $root 'LICENSE') },
         @{ Name = 'TERMS.txt'; Source = (Join-Path $root 'src/NetPulse.App/Legal/TERMS.txt') },
         @{ Name = 'THIRD-PARTY-NOTICES.txt'; Source = (Join-Path $root 'src/NetPulse.App/Legal/THIRD-PARTY-NOTICES.txt') },
-        @{ Name = '읽어보기.txt'; Source = (Join-Path $stage 'readme.txt') })
+        @{ Name = '읽어보기.txt'; Source = (Join-Path $stage 'readme.txt') },
+        @{ Name = '도움말.html'; Source = (Join-Path $stage 'help.html') })
     if ((($entries | ForEach-Object { $_.Name }) -join '|') -ne ($script:ReleaseZipEntries -join '|')) { throw 'zip 항목 목록이 정해진 순서와 다릅니다.' }
     $stamp = [DateTimeOffset]::Parse((git show -s --format=%cI HEAD).Trim(), [Globalization.CultureInfo]::InvariantCulture)
     $zipPath = Join-Path $releaseDir $names.zip
@@ -122,7 +125,7 @@ try {
     New-DeterministicZip $again $entries $stamp
     if ((Get-Sha256Text $zipPath) -ne (Get-Sha256Text $again)) { throw '같은 입력으로 만든 zip 두 개가 다릅니다 (결정적 zip).' }
     Copy-Item (Join-Path $app 'ClutchLink.exe') (Join-Path $releaseDir $names.exe)
-    # ---- 6-1. 설치 프로그램 (M13 설계 B·B5): zip과 같은 입력 5개 + 마법사 표시용 사용 조건(UTF-8 BOM 사본, 설치되지 않음) ----
+    # ---- 6-1. 설치 프로그램 (M13 설계 B·B5): zip과 같은 입력(ReleaseZipEntries) + 마법사 표시용 사용 조건(UTF-8 BOM 사본, 설치되지 않음) ----
     $setupIn = Join-Path $stage 'setup-input'
     New-Item -ItemType Directory -Force $setupIn | Out-Null
     foreach ($e in $entries) { Copy-Item $e.Source (Join-Path $setupIn $e.Name) }
