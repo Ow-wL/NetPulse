@@ -163,11 +163,60 @@ public sealed class AppDriver : IDisposable
         T value = read();
         while (!until(value))
         {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException($"기다리던 상태가 오지 않았습니다: {what} (마지막 값 {value})");
+            if (DateTime.UtcNow > deadline) throw new TimeoutException($"기다리던 상태가 오지 않았습니다: {what} (마지막 값 {value}) {ForegroundSnapshot()}");
             Thread.Sleep(100);
             value = read();
         }
         return value;
+    }
+
+    /// <summary>
+    /// 시간 초과 진단 (M13 노트북 6회차: Windows 알림이 초점을 가져가 초점·전경 시험이 실패): 그 순간의 전경 창과 UI 자동화 초점 요소.
+    /// 창 제목은 남기지 않는다 (다른 프로그램의 문서 이름 등). 진단이 실패해도 원래 실패를 가리지 않는다.
+    /// </summary>
+    internal static string ForegroundSnapshot()
+    {
+        string fg, focus;
+        try
+        {
+            var h = Native.GetForegroundWindow();
+            fg = h == IntPtr.Zero ? "없음" : $"{ClassOf(h)} {ProcessLabel(PidOf(h))}";
+        }
+        catch (Exception ex) { fg = "읽기 실패 " + ex.GetType().Name; }
+        try
+        {
+            var e = AutomationElement.FocusedElement;
+            focus = e is null ? "없음" : $"id={e.Current.AutomationId} class={e.Current.ClassName} {ProcessLabel(e.Current.ProcessId)}";
+        }
+        catch (Exception ex) { focus = "읽기 실패 " + ex.GetType().Name; }
+        return $"[진단 {DateTime.Now:HH:mm:ss.fff} 전경 {fg} | 초점 {focus}]";
+
+        static string ClassOf(IntPtr h)
+        {
+            var sb = new System.Text.StringBuilder(128);
+            return Native.GetClassNameW(h, sb, sb.Capacity) > 0 ? sb.ToString() : "?";
+        }
+        static int PidOf(IntPtr h) { Native.GetWindowThreadProcessId(h, out uint pid); return (int)pid; }
+        static string ProcessLabel(int pid)
+        {
+            try { using var p = Process.GetProcessById(pid); return $"{p.ProcessName}({pid})"; }
+            catch (Exception) { return $"?({pid})"; }
+        }
+    }
+
+    /// <summary>앱 기록(app-log.jsonl)의 마지막 몇 줄 (시간 초과 진단). 기록은 앱이 경로를 지운 글이다.</summary>
+    internal string LogTail(int lines)
+    {
+        try
+        {
+            var path = Path.Combine(UserData, "app-log.jsonl");
+            if (!File.Exists(path)) return "(앱 기록 없음)";
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var all = reader.ReadToEnd().Split((char)10).Where(l => l.Trim().Length > 0).ToArray();
+            return string.Join(" / ", all.Skip(Math.Max(0, all.Length - lines)).Select(l => l.Length > 240 ? l[..240] + "…" : l.Trim()));
+        }
+        catch (Exception ex) { return "(앱 기록 읽기 실패 " + ex.GetType().Name + ")"; }
     }
 
     /// <summary>창의 클라이언트 영역을 캡처해 저장하고 평균 밝기(0~1)를 돌려준다.</summary>
@@ -296,13 +345,20 @@ public sealed class AppDriver : IDisposable
     /// (M8 게이트 1회차: 측정 시작 실패 장면의 빈 값 → NRE, 흐름 시험의 GetBoolean 형식 예외, M9 설계 C2).
     /// 조건은 <b>읽기에 성공한 값에만</b> 건다: 읽기 실패를 기본값으로 바꿔 조건에 넣으면 <c>b => !b</c> 같은 조건이 거짓 통과했다 (G4 M9 1라운드 b6).
     /// </summary>
-    public T WaitDiag<T>(Func<JsonElement, T> read, Func<T, bool> until, string what) =>
-        WaitFor(() =>
+    public T WaitDiag<T>(Func<JsonElement, T> read, Func<T, bool> until, string what)
+    {
+        try
         {
-            try { return new DiagRead<T>(true, read(Diag())); }
-            catch (Exception ex) when (ex is JsonException or ElementNotAvailableException or KeyNotFoundException or InvalidOperationException
-                or NullReferenceException or FormatException or IndexOutOfRangeException) { return new DiagRead<T>(false, default!); }
-        }, r => r.Ok && until(r.Value), what).Value;
+            return WaitFor(() =>
+            {
+                try { return new DiagRead<T>(true, read(Diag())); }
+                catch (Exception ex) when (ex is JsonException or ElementNotAvailableException or KeyNotFoundException or InvalidOperationException
+                    or NullReferenceException or FormatException or IndexOutOfRangeException) { return new DiagRead<T>(false, default!); }
+            }, r => r.Ok && until(r.Value), what).Value;
+        }
+        // 시간 초과 진단 (M13 노트북 6회차: 트레이 메뉴 고름이 앱에 닿았는지 menuChoice·markFromTray로 가린다)
+        catch (TimeoutException ex) { throw new TimeoutException($"{ex.Message} 앱 기록 끝: {LogTail(12)}", ex); }
+    }
 
     private readonly record struct DiagRead<T>(bool Ok, T Value)
     {
@@ -624,6 +680,8 @@ public sealed class AppDriver : IDisposable
         [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
         [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder name, int max);
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? className, string? title);
         [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
