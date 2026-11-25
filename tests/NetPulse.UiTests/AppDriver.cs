@@ -123,6 +123,8 @@ public sealed class AppDriver : IDisposable
         if (inject && !args.Contains("--showcase")) { info.ArgumentList.Add("--close-to-tray"); info.ArgumentList.Add("off"); }
         // M13 설계 E: 기존 장면·흐름이 초기 가이드에 가리지 않게 (가이드 시험은 --guide를 직접 준다)
         if (guideOff && !args.Contains("--guide") && !args.Contains("--showcase")) { info.ArgumentList.Add("--guide"); info.ArgumentList.Add("off"); }
+        // M13 설계 U4: 시험은 GitHub에 접속하지 않고 동의도 묻지 않는다 (업데이트 시험은 --update-feed 또는 --update를 직접 준다)
+        if (!args.Contains("--update") && !args.Contains("--update-feed") && !args.Contains("--showcase")) { info.ArgumentList.Add("--update"); info.ArgumentList.Add("off"); }
         info.ArgumentList.Add("--user-data");
         info.ArgumentList.Add(userData);
         var startedUtc = DateTime.UtcNow;

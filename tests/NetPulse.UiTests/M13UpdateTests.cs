@@ -1,0 +1,206 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using NetPulse.Design.Settings;
+
+namespace NetPulse.UiTests;
+
+/// <summary>
+/// M13 설계 U4 업데이트 알림과 설치 (GitHub에 접속하지 않음: 시험 피드 --update-feed, 설치기는 모의 실행).
+/// 첫 실행 동의(가이드보다 먼저, 한 번), 끄면 접속 0, 지금 확인 → 새 판 알림·건너뛰기, 받아서 설치(모의), 해시 불일치, 측정 중 막힘.
+/// </summary>
+public sealed class M13UpdateTests
+{
+    private static JsonElement U(JsonElement d) => d.GetProperty("update");
+    private static int Requests(JsonElement d) => U(d).GetProperty("requests").GetInt32();
+    private static bool? Check(JsonElement d) => U(d).GetProperty("check").ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };
+    private static string? Found(JsonElement d) => U(d).GetProperty("found").ValueKind == JsonValueKind.String ? U(d).GetProperty("found").GetString() : null;
+
+    /// <summary>시험 피드 폴더: latest.json(GitHub 응답 꼴), SHA256SUMS.txt, 설치 파일(가짜 바이트)</summary>
+    private static string Feed(string version = "1.2.0", bool badHash = false)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "clutchlink-feed-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        string name = $"ClutchLink-{version}-setup.exe";
+        var bytes = Encoding.ASCII.GetBytes("fake installer " + version);
+        File.WriteAllBytes(Path.Combine(folder, name), bytes);
+        string sha = Convert.ToHexStringLower(SHA256.HashData(badHash ? [1, 2, 3] : bytes));
+        File.WriteAllText(Path.Combine(folder, "SHA256SUMS.txt"), $"{sha}  {name}\n");
+        File.WriteAllText(Path.Combine(folder, "latest.json"), $$"""
+            {"id": 42, "tag_name": "v{{version}}", "url": "https://api.github.com/repos/Ow-wL/NetPulse/releases/42",
+             "html_url": "https://github.com/Ow-wL/NetPulse/releases/tag/v{{version}}",
+             "assets": [{"name": "{{name}}", "size": {{bytes.Length}}}, {"name": "SHA256SUMS.txt", "size": 80}]}
+            """);
+        return folder;
+    }
+
+    private static void Consented(string userData)
+    {
+        Directory.CreateDirectory(userData);
+        File.WriteAllText(Path.Combine(userData, SettingsFormat.FileName), SettingsFormat.Serialize(SettingsFile.Default with
+        {
+            Update = UpdatePrefs.Default with { Check = true, AskedAt = DateTimeOffset.Now.ToString("o") },
+            Guide = new GuideState(DateTimeOffset.Now.ToString("o"), false),
+        }));
+    }
+
+    private static bool Logged(AppDriver app, string kind, Func<JsonElement, bool>? match = null) =>
+        app.ReadLog().Any(e => e.GetProperty("kind").GetString() == kind && (match is null || match(e.GetProperty("data"))));
+
+    private static void OpenSettings(AppDriver app)
+    {
+        app.Select("nav.settings");
+        app.WaitDiag(d => M5Fixtures.Str(d, "screen"), s => s == "settings", "설정");
+    }
+
+    [Fact]
+    public void ConsentIsAskedOnceBeforeTheGuide()
+    {
+        var userData = AppDriver.NewUserData();
+        var feed = Feed();
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            using (var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--guide", "on", "--update-feed", feed))
+            {
+                AppDriver.WaitFor(() => app.Exists("dialog.confirm"), b => b, "동의 대화상자");
+                Assert.Equal("새 판 알림을 받을까요?", app.Find("dialog.panel").Current.Name);
+                Assert.False(M5Fixtures.Str(app.Diag(), "guide", "open") == "True");
+                app.Invoke("dialog.confirm");   // 알림 받기
+                app.WaitDiag(Check, c => c == true, "동의 저장");
+                app.WaitDiag(d => d.GetProperty("guide").GetProperty("open").GetBoolean(), o => o, "가이드가 이어서 뜸");
+                Assert.Equal(0, Requests(app.Diag()));   // 동의했어도 30초 전에는 접속하지 않는다
+                Assert.Equal(0, app.Close());
+            }
+            Assert.Contains("\"check\": true", File.ReadAllText(Path.Combine(userData, SettingsFormat.FileName)));
+            using (var again = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--guide", "on", "--update-feed", feed))
+            {
+                again.WaitDiag(d => d.GetProperty("guide").GetProperty("open").GetBoolean(), o => o, "가이드만 뜸");
+                Assert.True(again.Exists("guide.next"));   // 열린 것은 가이드다 (동의는 다시 묻지 않음)
+                Assert.False(Logged(again, "updateConsentAsked"));
+                Assert.Equal(0, again.Close());
+            }
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+
+    [Fact]
+    public void DecliningMeansNoAccess()
+    {
+        var userData = AppDriver.NewUserData();
+        var feed = Feed();
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--update-feed", feed);
+            AppDriver.WaitFor(() => app.Exists("dialog.confirm"), b => b, "동의 대화상자");
+            app.Invoke("dialog.cancel");   // 받지 않기 (Esc와 같은 경로)
+            app.WaitDiag(Check, c => c == false, "거절 저장");
+            OpenSettings(app);
+            Assert.False(app.Find("settings.update.now").Current.IsEnabled);
+            Assert.Contains("꺼져 있어", app.Text("settings.update.status"));
+            Thread.Sleep(1000);
+            Assert.Equal(0, Requests(app.Diag()));
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+
+    [Fact]
+    public void WithUpdateOffNothingIsAskedOrSent()
+    {
+        var userData = AppDriver.NewUserData();
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--guide", "on");   // 시험 도구가 --update off를 넣는다
+            app.WaitDiag(d => d.GetProperty("guide").GetProperty("open").GetBoolean(), o => o, "가이드");
+            var d = app.Diag();
+            Assert.False(U(d).GetProperty("enabled").GetBoolean());
+            Assert.Null(Check(d));
+            Assert.Equal(0, Requests(d));
+            Assert.False(Logged(app, "updateConsentAsked"));
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); }
+    }
+
+    [Fact]
+    public void CheckNowNotifiesSkipsAndInstallsAsADryRun()
+    {
+        var userData = AppDriver.NewUserData();
+        var feed = Feed();
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            Consented(userData);
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--update-feed", feed);
+            OpenSettings(app);
+            app.Invoke("settings.update.now");
+            app.WaitDiag(Found, f => f == "1.2.0", "새 판 찾음");
+            AppDriver.WaitFor(() => app.Exists("update.notice.install"), b => b, "알림 단추");
+            Assert.Contains("1.2.0", app.Text("settings.update.status"));
+            app.Invoke("update.notice.skip");
+            app.WaitDiag(d => M5Fixtures.Str(d, "update", "skipped"), s => s == "1.2.0", "건너뛰기");
+            // 설정의 [업데이트]는 건너뛴 판도 받을 수 있다
+            app.Invoke("settings.update.install");
+            AppDriver.WaitFor(() => app.Exists("dialog.confirm") && app.Find("dialog.panel").Current.Name == "업데이트를 받을까요?", b => b, "받기 안내");
+            app.Invoke("dialog.confirm");
+            AppDriver.WaitFor(() => app.Exists("dialog.confirm") && app.Find("dialog.panel").Current.Name == "설치를 시작할까요?", b => b, "설치 확인");
+            Assert.True(Logged(app, "updateDownload", x => x.GetProperty("outcome").GetString() == "ok"));
+            app.Invoke("dialog.confirm");
+            AppDriver.WaitFor(() => Logged(app, "updateLaunch", x => x.TryGetProperty("dryRun", out var dr) && dr.GetBoolean()), b => b, "모의 실행");
+            Assert.True(app.Alive);   // 모의 실행이라 앱은 그대로
+            Assert.True(app.Diag().GetProperty("update").GetProperty("local").GetBoolean());
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+
+    [Fact]
+    public void AHashMismatchFailsAndKeepsTheApp()
+    {
+        var userData = AppDriver.NewUserData();
+        var feed = Feed(badHash: true);
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            Consented(userData);
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--update-feed", feed);
+            OpenSettings(app);
+            app.Invoke("settings.update.now");
+            app.WaitDiag(Found, f => f == "1.2.0", "새 판 찾음");
+            app.Invoke("settings.update.install");
+            AppDriver.WaitFor(() => app.Exists("dialog.confirm"), b => b, "받기 안내");
+            app.Invoke("dialog.confirm");
+            AppDriver.WaitFor(() => app.Exists("update.fail.retry"), b => b, "실패 알림");
+            Assert.True(Logged(app, "updateDownload", x => x.GetProperty("outcome").GetString() == "failed" && x.GetProperty("kind").GetString() == "hash"));
+            Assert.False(Logged(app, "updateLaunch"));
+            Assert.True(app.Alive);
+            Assert.Empty(Directory.EnumerateDirectories(Path.Combine(userData, "updates")));   // 그 시도 폴더는 지웠다
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+
+    [Fact]
+    public void NothingIsSentWhileMeasuring()
+    {
+        var userData = AppDriver.NewUserData();
+        var feed = Feed();
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            Consented(userData);
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--start", "--update-feed", feed);
+            app.WaitDiag(d => M5Fixtures.Str(d, "host"), s => s == "Measuring", "측정 중");
+            OpenSettings(app);
+            app.Invoke("settings.update.now");
+            AppDriver.WaitFor(() => app.Text("settings.update.status"), t => t.Contains("측정 중에는"), "측정 중 안내");
+            Assert.Equal(0, Requests(app.Diag()));
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+}
