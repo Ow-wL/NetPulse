@@ -772,6 +772,9 @@ public sealed class RecordsScreen : Screen
             perFrame.Clear();
             return;
         }
+        // 앞서 넘긴 조각이 아직 돌지 않았으면 이번 프레임은 넘기지 않는다: 낮은 우선순위 조각은 프레임이 이어지는 동안 밀렸다가
+        // 둘이 연달아 돌아 한 간격에 겹쳤다 (M13 노트북 bench: 타임라인 35~58 ms + 아래 카드 17~26 ms가 3회 모두 한 간격, 68~109 ms)
+        if (inFlight > 0) return;
         var next = perFrame.Dequeue();
         int gen = renderGen;
         // 큐에 넘긴 조각도 실행이 끝날 때까지 예약된 그리기로 센다 (M12 G1-B). 세대가 달라 건너뛰어도 실행된 것으로 뺀다
