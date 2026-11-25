@@ -447,6 +447,12 @@ public sealed class KeyboardTests
                 Assert.Equal("profile.target.1.method.tcp", Focused(app));
                 Press(app, Space);
                 AppDriver.WaitFor(() => app.Exists("profile.target.1.port"), b => b, "포트 칸");
+                // 나타난 것만으로는 아직 배치 전일 수 있다: 화면에 자리 잡고 초점을 받을 수 있을 때 Tab (M13 노트북: Tab이 TCP 단추에 머묾)
+                AppDriver.WaitFor(() =>
+                {
+                    try { var p = app.Find("profile.target.1.port").Current; return p.IsKeyboardFocusable && !p.IsOffscreen && !p.BoundingRectangle.IsEmpty; }
+                    catch (ElementNotAvailableException) { return false; }
+                }, b => b, "포트 칸 배치");
                 Press(app, Tab);
                 Assert.Equal("profile.target.1.port", Focused(app));
                 app.WaitDiag(d => Sd(d).GetProperty("saveEnabled").GetBoolean(), b => b, "저장 켜짐");
