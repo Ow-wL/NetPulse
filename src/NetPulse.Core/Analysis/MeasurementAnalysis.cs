@@ -109,8 +109,12 @@ public static class MeasurementAnalysis
         var ctx = JudgeContext.From(header, ordered, events, links);
         var latency = Baselines(header, ordered);
         var thresholds = latency.Where(l => l.ThresholdMs is not null).ToDictionary(l => l.TargetId, l => l.ThresholdMs!.Value);
-        bool High(RoundData r) => r.Results.Any(x => x.Outcome == ProbeOutcome.Success && x.RttMs is double ms
-            && thresholds.TryGetValue(x.TargetId, out var th) && ms >= th);
+        bool High(RoundData r)
+        {
+            foreach (var x in r.Results)
+                if (x.Outcome == ProbeOutcome.Success && x.RttMs is double ms && thresholds.TryGetValue(x.TargetId, out var th) && ms >= th) return true;
+            return false;
+        }
 
         var noBaseline = header.Targets.Where(t => !ctx.Baseline.Contains(t.Id)).Select(t => t.Id).ToArray();
         bool startedDisconnected = header.Targets.Count > 0 && ctx.Baseline.Count == 0 && ordered.Any(r => !r.Gap);
@@ -133,17 +137,34 @@ public static class MeasurementAnalysis
 
     // ---------------- 지연 기준선 (B6) ----------------
 
-    private static LatencyBaseline[] Baselines(RecordHeader header, RoundData[] rounds) => header.Targets.Select(t =>
+    /// <summary>
+    /// 대상마다 성공 지연의 가운데 값·문턱·창별 가운데 값. 회차를 한 번만 훑어 대상별로 모은다 (M13 노트북 bench: 대상마다 전체 회차를
+    /// LINQ로 다시 훑어 최악 기록에서 90 MB를 할당했다). 모으는 순서(회차 순)와 값은 예전과 같다.
+    /// </summary>
+    private static LatencyBaseline[] Baselines(RecordHeader header, RoundData[] rounds)
     {
-        var ok = rounds.Where(r => !r.Gap).SelectMany(r => r.Results.Where(x => x.TargetId == t.Id && x.Outcome == ProbeOutcome.Success && x.RttMs is not null)
-            .Select(x => (r.AtMs, Ms: x.RttMs!.Value))).ToArray();
-        double? median = ok.Length >= MinLatencySamples ? Median(ok.Select(x => x.Ms)) : null;
-        double? threshold = median is double m ? m + Math.Max(2 * m, 30) : null;
+        var byTarget = new Dictionary<string, List<(long AtMs, double Ms)>>(StringComparer.Ordinal);
+        foreach (var t in header.Targets) byTarget.TryAdd(t.Id, []);
+        foreach (var r in rounds)
+        {
+            if (r.Gap) continue;
+            foreach (var x in r.Results)
+                if (x.Outcome == ProbeOutcome.Success && x.RttMs is double ms && byTarget.TryGetValue(x.TargetId, out var list)) list.Add((r.AtMs, ms));
+        }
         long window = (long)LatencyWindow.TotalMilliseconds;
-        var windows = ok.GroupBy(x => x.AtMs / window).OrderBy(g => g.Key).Select(g => (g.Key * window, Median(g.Select(x => x.Ms)))).ToArray();
-        return new LatencyBaseline(t.Id, median, threshold, windows);
-    }).ToArray();
+        return header.Targets.Select(t =>
+        {
+            var ok = byTarget[t.Id];
+            double? median = ok.Count >= MinLatencySamples ? Median(ok.Select(x => x.Ms)) : null;
+            double? threshold = median is double m ? m + Math.Max(2 * m, 30) : null;
+            var windows = new List<(long, double)>();
+            foreach (var g in ok.GroupBy(x => x.AtMs / window).OrderBy(g => g.Key))
+                windows.Add((g.Key * window, Median(g.Select(x => x.Ms))));
+            return new LatencyBaseline(t.Id, median, threshold, windows.ToArray());
+        }).ToArray();
+    }
 
+    /// <summary>가운데 값. 안정 정렬(OrderBy)이라 같은 값(+0·-0)은 들어온 순서를 지킨다: 불안정 정렬로 바꾸면 가운데 값의 부호가 바뀔 수 있다.</summary>
     private static double Median(IEnumerable<double> values)
     {
         var s = values.OrderBy(v => v).ToArray();

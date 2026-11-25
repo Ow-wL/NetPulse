@@ -33,32 +33,45 @@ public sealed record RouteAt(bool Ok, int? InterfaceIndex, string? Kind);
 /// <summary>판정에 필요한 측정 맥락. 기록 하나에서 만든다.</summary>
 public sealed class JudgeContext
 {
-    public required IReadOnlyList<Target> Targets { get; init; }
+    // 대상·기준선은 만들 때의 사본을 쥔다: 아래 캐시(대상 ID·외부 ID·다양성)가 넘겨받은 목록이 나중에 바뀌어도 판정과 어긋나지 않게 (GPT 검토)
+    private readonly IReadOnlyList<Target> targets = [];
+    private readonly IReadOnlySet<string> baseline = new HashSet<string>();
+
+    public required IReadOnlyList<Target> Targets { get => targets; init => targets = value.ToArray(); }
     public required ExpectedConnection? Expected { get; init; }
     public required LinkEvidence Links { get; init; }
     public required IReadOnlyDictionary<string, IReadOnlyList<(long Round, RouteAt Route)>> Routes { get; init; }
     public required int TimeoutMs { get; init; }
 
     /// <summary>성공을 한 번이라도 한 대상 (M4 설계 B2).</summary>
-    public required IReadOnlySet<string> Baseline { get; init; }
+    public required IReadOnlySet<string> Baseline { get => baseline; init => baseline = value is HashSet<string> h ? new HashSet<string>(h, h.Comparer) : new HashSet<string>(value); }
 
     public IEnumerable<Target> BaselineExternals => Targets.Where(t => t.Role == TargetRole.External && Baseline.Contains(t.Id));
+
+    // 회차마다 다시 만들지 않는 목록 (M13 노트북 bench: 회차 판정이 최악 기록에서 85 MB를 할당했다). 대상·기준선은 만든 뒤 바뀌지 않는다
+    private string[]? activeIds, baselineExternalIds;
+    private bool? diverse;
+
+    /// <summary>대상 ID (대상 순).</summary>
+    internal IReadOnlyList<string> ActiveIds => activeIds ??= Targets.Select(t => t.Id).ToArray();
+
+    /// <summary>기준선 있는 외부 대상 ID (대상 순).</summary>
+    internal IReadOnlyList<string> BaselineExternalIds => baselineExternalIds ??= BaselineExternals.Select(t => t.Id).ToArray();
     public IEnumerable<Target> BaselineLocals => Targets.Where(t => t.Role == TargetRole.Local && Baseline.Contains(t.Id));
 
     /// <summary>외부 다양성: 기준선 있는 외부 대상 중 사업자 이름도 주소도 서로 다른 둘이 있음 (M4 설계 B2, 1-6).</summary>
-    public bool Diverse
+    public bool Diverse => diverse ??= ComputeDiverse();
+
+    private bool ComputeDiverse()
     {
-        get
-        {
-            var ext = BaselineExternals.ToArray();
-            for (int i = 0; i < ext.Length; i++)
-                for (int j = i + 1; j < ext.Length; j++)
-                    if (!string.IsNullOrWhiteSpace(ext[i].Provider) && !string.IsNullOrWhiteSpace(ext[j].Provider)
-                        && !string.Equals(ext[i].Provider, ext[j].Provider, StringComparison.OrdinalIgnoreCase)
-                        && !ext[i].Address.Equals(ext[j].Address))
-                        return true;
-            return false;
-        }
+        var ext = BaselineExternals.ToArray();
+        for (int i = 0; i < ext.Length; i++)
+            for (int j = i + 1; j < ext.Length; j++)
+                if (!string.IsNullOrWhiteSpace(ext[i].Provider) && !string.IsNullOrWhiteSpace(ext[j].Provider)
+                    && !string.Equals(ext[i].Provider, ext[j].Provider, StringComparison.OrdinalIgnoreCase)
+                    && !ext[i].Address.Equals(ext[j].Address))
+                    return true;
+        return false;
     }
 
     /// <summary>회차 r 이전(포함) 마지막으로 성공한 경로의 인터페이스 (링크가 내려가 경로 조회가 실패한 회차에서 쓰던 어댑터를 찾을 때).</summary>
@@ -116,18 +129,26 @@ public static class RoundJudge
 {
     public static RoundJudgment Judge(RoundData r, JudgeContext ctx, Func<RoundData, bool> latencyHigh)
     {
-        var notes = new List<string>();
-        var active = ctx.Targets.Select(t => t.Id).ToArray();
-        bool incomplete = !r.Gap && (active.Any(t => r.Results.All(x => x.TargetId != t)) || r.Results.Any(x => x.Outcome == ProbeOutcome.Error));
         if (r.Gap) return new RoundJudgment(r.Round, null, false, [], ["gap"]);
-
-        var lost = r.Results.Where(x => x.Outcome == ProbeOutcome.Lost && ctx.Baseline.Contains(x.TargetId)).Select(x => x.TargetId).ToArray();
-        bool anyValid = r.Results.Any(x => x.Outcome != ProbeOutcome.Error);
-        if (lost.Length == 0)
+        // 회차마다 LINQ·람다를 만들지 않게 직접 훑는다 (M13 노트북 bench). 판정은 예전과 같다
+        bool incomplete = false;
+        foreach (var t in ctx.ActiveIds)
+            if (!HasResult(r.Results, t)) { incomplete = true; break; }
+        List<string>? lostList = null;
+        bool anyValid = false;
+        foreach (var x in r.Results)
+        {
+            if (x.Outcome == ProbeOutcome.Error) incomplete = true;
+            else anyValid = true;
+            if (x.Outcome == ProbeOutcome.Lost && ctx.Baseline.Contains(x.TargetId)) (lostList ??= []).Add(x.TargetId);
+        }
+        if (lostList is null)
         {
             if (!anyValid) return new RoundJudgment(r.Round, null, incomplete, [], ["error-only"]);
-            return new RoundJudgment(r.Round, latencyHigh(r) ? Verdict.LatencyHigh : Verdict.Normal, incomplete, [], notes);
+            return new RoundJudgment(r.Round, latencyHigh(r) ? Verdict.LatencyHigh : Verdict.Normal, incomplete, [], []);
         }
+        var lost = lostList.ToArray();
+        var notes = new List<string>();
 
         // 링크 근거: 확정 다운이 회차와 겹치는지, 인접만 하는지
         long start = r.AtMs;
@@ -183,14 +204,14 @@ public static class RoundJudge
         if (linkOverlap) return new RoundJudgment(r.Round, Verdict.LinkDown, incomplete, lost, notes);
 
         // 3·4. 외부
-        var ext = ctx.BaselineExternals.Select(t => t.Id).ToArray();
+        var ext = ctx.BaselineExternalIds;
         var valid = ext.Where(id => r.Results.Any(x => x.TargetId == id && x.Outcome != ProbeOutcome.Error)).ToArray();
         bool allValidLost = valid.Length > 0 && valid.All(id => lost.Contains(id));
-        if (allValidLost && valid.Length == ext.Length && ctx.Diverse)
+        if (allValidLost && valid.Length == ext.Count && ctx.Diverse)
             return new RoundJudgment(r.Round, Verdict.ExternalOutage, incomplete, lost, notes);
         if (allValidLost)
         {
-            Add(notes, valid.Length < ext.Length ? "external-missing" : "external-not-diverse");
+            Add(notes, valid.Length < ext.Count ? "external-missing" : "external-not-diverse");
             return new RoundJudgment(r.Round, Verdict.Insufficient, incomplete, lost, notes);
         }
 
@@ -204,6 +225,12 @@ public static class RoundJudge
         ExpectedConnection.Wireless => kind is not null && kind != "wireless",
         _ => false,
     };
+
+    private static bool HasResult(IReadOnlyList<TargetResult> results, string target)
+    {
+        foreach (var x in results) if (x.TargetId == target) return true;
+        return false;
+    }
 
     private static void Add(List<string> notes, string note)
     {

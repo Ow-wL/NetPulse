@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using NetPulse.Core.Analysis;
+using NetPulse.Core.Evidence;
 using NetPulse.Core.Measurement;
 using NetPulse.Core.Records;
 using NetPulse.Core.Targets;
@@ -462,6 +463,52 @@ public sealed class AnalysisTests
         Assert.Equal(40, a.Latency.Single(l => l.TargetId == "a").ThresholdMs);
         Assert.Equal(Verdict.LatencyHigh, V(a, 60));
         Assert.Equal(Verdict.Normal, V(a, 61));
+    }
+
+    [Fact]
+    public void MedianKeepsInputOrderForEqualValuesLikeAStableSort()
+    {
+        // M13 할당 줄이기 (GPT 검토): +0과 -0이 섞인 20개에서 가운데 둘(9·10번째)이 -0이면 가운데 값도 -0 (안정 정렬). 전체·창 모두
+        var rounds = Build(P(Ok(20), Ok(20), Ok(20)), rtt: 0);
+        foreach (int i in new[] { 9, 10 })
+            rounds[i] = rounds[i] with { Results = rounds[i].Results.Select(x => x.TargetId == "a" ? x with { RttMs = -0.0 } : x).ToArray() };
+        var a = Analyze(rounds).Latency.Single(l => l.TargetId == "a");
+        Assert.Equal(BitConverter.DoubleToInt64Bits(-0.0), BitConverter.DoubleToInt64Bits(a.MedianMs!.Value));
+        Assert.Equal(BitConverter.DoubleToInt64Bits(-0.0), BitConverter.DoubleToInt64Bits(a.WindowMedians.Single().MedianMs));
+    }
+
+    [Fact]
+    public void WindowMediansAndThresholdEdgeAreExactPerTarget()
+    {
+        // 5분 창 두 개(0~299·300~599초), 대상마다 따로. 문턱과 정확히 같은 지연은 지연 상승 (ms >= 문턱)
+        var rounds = Build(P(Ok(600), Ok(600), Ok(600)), rtt: 10);
+        for (int i = 300; i < 600; i++)
+            rounds[i] = rounds[i] with { Results = rounds[i].Results.Select(x => x.TargetId == "b" ? x with { RttMs = 20 } : x).ToArray() };
+        rounds[100] = rounds[100] with { Results = rounds[100].Results.Select(x => x.TargetId == "a" ? x with { RttMs = 40 } : x).ToArray() };
+        var a = Analyze(rounds);
+        var la = a.Latency.Single(l => l.TargetId == "a");
+        var lb = a.Latency.Single(l => l.TargetId == "b");
+        Assert.Equal([(0L, 10.0), (300_000L, 10.0)], la.WindowMedians);
+        Assert.Equal([(0L, 10.0), (300_000L, 20.0)], lb.WindowMedians);
+        Assert.Equal(40, la.ThresholdMs);
+        Assert.Equal(Verdict.LatencyHigh, V(a, 100));
+    }
+
+    [Fact]
+    public void JudgeContextKeepsTheTargetsItWasMadeWith()
+    {
+        // 맥락은 만들 때의 대상·기준선 사본으로 판정한다: 넘긴 목록을 나중에 바꿔도 판정이 흔들리지 않는다 (GPT 검토)
+        var targets = new List<Target> { Router, ExtA, ExtB };
+        var header = Header(targets);
+        var rounds = Build(P(Ok(3), Ok(3), Ok(3)));
+        var ctx = JudgeContext.From(header, rounds, [], LinkEvidenceBuilder.FromEvents([]));
+        Assert.False(RoundJudge.Judge(rounds[0], ctx, _ => false).Incomplete);
+        targets.Add(new Target("c", "C", IPAddress.Parse("198.51.100.9"), TargetRole.External, "C사", ProbeMethod.Icmp));
+        Assert.Equal(3, ctx.Targets.Count);
+        var j = RoundJudge.Judge(rounds[1], ctx, _ => false);
+        Assert.False(j.Incomplete);
+        Assert.Equal(Verdict.Normal, j.Verdict);
+        Assert.Empty(j.Notes);
     }
 
     [Fact]
