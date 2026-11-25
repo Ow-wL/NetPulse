@@ -150,6 +150,24 @@ public sealed class M5HostTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateLaunchBlocksStartsOnlyWhileIdleAndExplainsWhy()
+    {
+        // M13 설계 U4 4절 7: 설치기를 여는 동안 측정 시작을 막는다. 측정 중이면 막지 못한다(먼저 확정된 쪽이 이김)
+        var (host, _) = NewHost(Load("steady"), new DemoRunRules(HoldRound: 20));
+        var detection = await host.DetectAsync(TestContext.Current.CancellationToken);
+        host.SaveProfiles(new ProfileSet([detection.Proposal!], detection.Proposal!.Id));
+        Assert.True(host.TryBlockStartsWhileIdle("업데이트 설치를 여는 중입니다."));
+        Assert.False(host.TryBlockStartsWhileIdle("두 번"));
+        Assert.False(await host.StartAsync());
+        Assert.Equal(HostState.Idle, host.Snapshot.State);
+        Assert.Equal("업데이트 설치를 여는 중입니다.", host.Snapshot.StartError);
+        host.UnblockStarts();
+        Assert.True(await host.StartAsync());
+        Assert.False(host.TryBlockStartsWhileIdle("측정 중"));
+        await host.StopAsync();
+    }
+
+    [Fact]
     public async Task RecentRecordsAreNewestFirstWithGradesFromTheRecord()
     {
         var data = dir.Sub("recent");

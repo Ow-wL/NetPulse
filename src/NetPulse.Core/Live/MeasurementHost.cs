@@ -91,6 +91,7 @@ public sealed class MeasurementHost : IAsyncDisposable
     private string? startError;
     /// <summary>종료가 시작되면 새 시작을 받지 않는다 (M9 설계 A1 종료 합류).</summary>
     private bool startsBlocked;
+    private string? blockReason;   // 막은 이유 (시작을 누르면 보인다, M13 설계 U4 4절 7)
     /// <summary>진행 중인 시작이 끝나면(성공·실패) 풀린다. 시작 중이 아니면 끝난 작업.</summary>
     private TaskCompletionSource startDone = Completed();
 
@@ -153,7 +154,22 @@ public sealed class MeasurementHost : IAsyncDisposable
     public void BlockStarts() { lock (gate) startsBlocked = true; }
 
     /// <summary>세션 종료가 취소되면 다시 시작을 받는다.</summary>
-    public void UnblockStarts() { lock (gate) startsBlocked = false; }
+    public void UnblockStarts() { lock (gate) { startsBlocked = false; blockReason = null; } }
+
+    /// <summary>
+    /// 측정하지 않을 때만 새 시작을 막는다 (M13 설계 U4 4절 7: 업데이트 설치기를 여는 동안). 상태 확인과 막기가 한 잠금 안이라
+    /// 측정 시작과 겹치면 먼저 확정된 쪽이 이긴다. 막았으면 true. 막힌 동안 시작을 누르면 <paramref name="reason"/>을 보인다.
+    /// </summary>
+    public bool TryBlockStartsWhileIdle(string reason)
+    {
+        lock (gate)
+        {
+            if (state != HostState.Idle || startsBlocked) return false;
+            startsBlocked = true;
+            blockReason = reason;
+            return true;
+        }
+    }
 
     public bool StartsBlocked { get { lock (gate) return startsBlocked; } }
     /// <summary>측정이 끝남 (최근 측정 목록을 다시 읽을 때).</summary>
@@ -200,10 +216,13 @@ public sealed class MeasurementHost : IAsyncDisposable
     public async Task<bool> StartAsync()
     {
         Profile profile;
+        bool explain = false;
         lock (gate)
         {
-            if (state is not (HostState.Idle) || startsBlocked) return false;
+            if (state is HostState.Idle && startsBlocked && blockReason is { } reason) { startError = reason; explain = true; }
+            else if (state is not (HostState.Idle) || startsBlocked) return false;
         }
+        if (explain) { Publish(); return false; }
         // 작업 문의 표를 받고 시작한다 (G4 M9 1라운드 a1): 옮기기가 독점을 얻으면 이 표가 끝나기(측정 중 상태 게시)를 기다린 뒤
         // 호스트 상태를 다시 보고 거절한다. 표 없이 시작하면 독점 확인과 세션 생성 사이에 끼어들 수 있었다.
         var ticket = options.WorkGate?.TryEnter();
