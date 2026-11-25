@@ -82,7 +82,7 @@ public sealed class FramePacer
         (Stopwatch.GetTimestamp(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration().TotalMilliseconds);
 
     /// <summary>
-    /// 마지막 구간의 긴 간격 (주사율의 긴 간격 기준, 모르면 41.67 ms)마다: 구간 시작부터 시각, 간격, 그 사이 GC 횟수·정지 시간,
+    /// 마지막 구간의 긴 간격 (주사율의 긴 간격 기준, 모르면 33 ms 초과)마다: 구간 시작부터 시각, 간격, 그 사이 GC 횟수·정지 시간,
     /// 그 사이에 겹친 그리기 부분(<see cref="RenderProfile"/>, 겹친 ms). 부분도 GC도 없으면 배치·그리기 등 측정 밖의 일이다.
     /// </summary>
     public IReadOnlyList<object> LastLongFrames { get; private set; } = [];
@@ -92,7 +92,7 @@ public sealed class FramePacer
         var events = RenderProfile.Events;
         var result = new List<object>();
         double Ms(long a, long b) => (b - a) * 1000.0 / Stopwatch.Frequency;
-        for (int i = 1; i < t.Count && result.Count < 40; i++)
+        for (int i = 1; i < t.Count && result.Count < BenchTokens.LongFrameLimit; i++)
         {
             double gap = Ms(t[i - 1].Ts, t[i].Ts);
             if (gap <= threshold) continue;
@@ -100,7 +100,7 @@ public sealed class FramePacer
             var parts = events.Where(e => e.End > from && e.Start < to)
                 .GroupBy(e => e.Part)
                 .Select(g => new { part = g.Key, count = g.Count(), ms = Math.Round(g.Sum(e => Ms(Math.Max(e.Start, from), Math.Min(e.End, to))), 1) })
-                .OrderByDescending(p => p.ms).Take(6).ToArray();
+                .OrderByDescending(p => p.ms).Take(BenchTokens.LongFramePartLimit).ToArray();
             result.Add(new
             {
                 atMs = Math.Round(Ms(t[0].Ts, to)), gapMs = Math.Round(gap, 1),
@@ -125,7 +125,7 @@ public sealed class FramePacer
         {
             t.Add(Snap());
             trace = null;
-            LastLongFrames = LongFrames(t, segmentRefresh?.Hz is { } th ? FrameContract.LongGap(th) : 41.67);
+            LastLongFrames = LongFrames(t, segmentRefresh?.Hz is { } th ? FrameContract.LongGap(th) : FrameBudget.Hitch);
         }
         var end = refresh();
         bool changed = segmentRefresh?.Hz != end.Hz || segmentRefresh?.Monitor != end.Monitor;

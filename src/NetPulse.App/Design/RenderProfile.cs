@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using NetPulse.Design.Tokens;
 
 namespace NetPulse.App.Design;
 
@@ -11,7 +12,6 @@ internal static class RenderProfile
     private static readonly Dictionary<string, List<double>> samples = [];
     // 부분마다 시작·끝 시각 (M13 노트북 성능: 긴 프레임 하나에 어느 부분이 겹쳤는지 FramePacer가 맞춰 본다)
     private static readonly List<(string Part, long Start, long End)> events = [];
-    private const int MaxEvents = 20_000;
 
     public static bool On { get; set; }
 
@@ -24,7 +24,7 @@ internal static class RenderProfile
         {
             if (!samples.TryGetValue(part, out var list)) samples[part] = list = [];
             list.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-            if (events.Count < MaxEvents) events.Add((part, start, Stopwatch.GetTimestamp()));
+            if (events.Count < BenchTokens.ProfileEventLimit) events.Add((part, start, Stopwatch.GetTimestamp()));
         }
     }
 
