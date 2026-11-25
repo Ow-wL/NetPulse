@@ -162,9 +162,20 @@ public sealed class M5HostTests : IDisposable
         Assert.Equal(HostState.Idle, host.Snapshot.State);
         Assert.Equal("업데이트 설치를 여는 중입니다.", host.Snapshot.StartError);
         host.UnblockStarts();
+        // 쉬는 신호 (G4 M13 2라운드 차단 1): 시작은 장면을 게시하기 전에 끊는다. 측정 중에는 이미 끊긴 신호, 끝나면 새 신호
+        var idle = host.IdleToken;
+        Assert.False(idle.IsCancellationRequested);
+        bool? cancelledAtPublish = null;
+        host.Published += s => { if (s.State is not (HostState.Idle or HostState.NoProfile)) cancelledAtPublish ??= idle.IsCancellationRequested; };
         Assert.True(await host.StartAsync());
+        Assert.True(idle.IsCancellationRequested);
+        Assert.True(cancelledAtPublish);
+        Assert.False(host.IdleNow);
+        Assert.True(host.IdleToken.IsCancellationRequested);
         Assert.False(host.TryBlockStartsWhileIdle("측정 중"));
         await host.StopAsync();
+        Assert.True(host.IdleNow);
+        Assert.False(host.IdleToken.IsCancellationRequested);
 
         // 측정 설정이 없는 첫 실행도 측정하지 않는 상태다 (G4 M13 1라운드 중요 2)
         var (fresh, _) = NewHost(Load("steady"), userData: dir.Sub("block-noprofile"));

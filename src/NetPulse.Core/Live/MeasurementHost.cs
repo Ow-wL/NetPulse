@@ -172,6 +172,30 @@ public sealed class MeasurementHost : IAsyncDisposable
     }
 
     public bool StartsBlocked { get { lock (gate) return startsBlocked; } }
+
+    private CancellationTokenSource idleCts = new();
+
+    /// <summary>
+    /// 측정하지 않는 동안(<see cref="HostState.Idle"/>·<see cref="HostState.NoProfile"/>)에만 살아 있는 취소 신호 (G4 M13 2라운드 차단 1).
+    /// 시작은 잠금 안에서 <see cref="HostState.Starting"/>으로 바꾼 직후, 장면 게시·세션 시작보다 먼저 이 신호를 취소한다.
+    /// 업데이트 요청은 이 신호에 묶고 보내기 직전에 <see cref="IdleNow"/>를 잠금 안 상태로 보므로, 시작과 겹친 요청은 측정 세션이 열리기 전에 끊긴다.
+    /// 측정하는 중이면 이미 취소된 신호를 준다. 어느 스레드에서든 부를 수 있다.
+    /// </summary>
+    public CancellationToken IdleToken
+    {
+        get
+        {
+            lock (gate)
+            {
+                if (state is not (HostState.Idle or HostState.NoProfile)) return new CancellationToken(true);
+                if (idleCts.IsCancellationRequested) idleCts = new CancellationTokenSource();   // 측정이 끝나 다시 쉬는 상태: 새 신호 (옛 원본은 쥔 쪽이 있을 수 있어 Dispose하지 않는다)
+                return idleCts.Token;
+            }
+        }
+    }
+
+    /// <summary>지금 측정하지 않는가 (게시된 장면이 아니라 잠금 안의 실제 상태). 어느 스레드에서든 부를 수 있다.</summary>
+    public bool IdleNow { get { lock (gate) return state is HostState.Idle or HostState.NoProfile; } }
     /// <summary>측정이 끝남 (최근 측정 목록을 다시 읽을 때).</summary>
     public event Action<FinishedMeasurement>? Finished;
 
@@ -237,6 +261,7 @@ public sealed class MeasurementHost : IAsyncDisposable
             return false;
         }
         using var held = ticket;
+        CancellationTokenSource leavingIdle;
         lock (gate)
         {
             if (state is not (HostState.Idle) || startsBlocked) return false;
@@ -245,7 +270,10 @@ public sealed class MeasurementHost : IAsyncDisposable
             startError = null;
             finished = null;
             if (!options.HoldStart) startDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            leavingIdle = idleCts;
         }
+        // 쉬는 동안의 신호를 게시·세션 시작보다 먼저 끊는다 (취소 콜백은 잠금 밖에서, G4 M13 2라운드 차단 1)
+        try { leavingIdle.Cancel(); } catch (ObjectDisposedException) { } catch (AggregateException) { }
         Publish();
         if (options.HoldStart) return true;   // 시험·캡처: 시작 중 화면에 멈춤
         var done = startDone;

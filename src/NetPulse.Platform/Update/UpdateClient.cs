@@ -45,10 +45,10 @@ public sealed class UpdateClient : IDisposable
     public void Dispose() => http.Dispose();
 
     /// <summary>
-    /// 보내기 직전마다(리다이렉트 홉 포함) 부르는 문 (G4 M13 1라운드 차단 1): 거짓이면 보내지 않고 "state"로 실패. 동의·측정·종료·요청 순번을 부르는 쪽이 본다.
-    /// 어느 스레드에서든 불릴 수 있다.
+    /// 보내기 직전마다(리다이렉트 홉 포함) 그 요청의 취소 신호와 함께 부르는 문 (G4 M13 1·2라운드 차단 1): 거짓이면 보내지 않고 "state"로 실패.
+    /// 동의·측정·종료와 그 요청을 만든 시도인지(신호)를 부르는 쪽이 본다. 어느 스레드에서든 불릴 수 있다.
     /// </summary>
-    public Func<bool>? Gate { get; set; }
+    public Func<CancellationToken, bool>? Gate { get; set; }
 
     private int sent;
 
@@ -114,7 +114,8 @@ public sealed class UpdateClient : IDisposable
         for (int hop = 0; ; hop++)
         {
             if (!UpdateHops.Allowed(uri, kind, hop, release, name)) throw new UpdateDownloadException(hop == 0 ? "address" : "redirect");
-            if (Gate is { } gate && !gate()) throw new UpdateDownloadException("state");
+            ct.ThrowIfCancellationRequested();
+            if (Gate is { } gate && !gate(ct)) throw new UpdateDownloadException("state");
             Interlocked.Increment(ref sent);
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.UserAgent.ParseAdd(userAgent);

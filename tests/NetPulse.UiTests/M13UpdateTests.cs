@@ -23,7 +23,7 @@ public sealed class M13UpdateTests
         var folder = Path.Combine(Path.GetTempPath(), "clutchlink-feed-" + (slow ? "slow-" : "") + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
         string name = $"ClutchLink-{version}-setup.exe";
-        var bytes = Encoding.ASCII.GetBytes("fake installer " + version);
+        var bytes = Encoding.ASCII.GetBytes("fake installer " + version + (slow ? new string('.', 200) : ""));   // 느린 피드: 4바이트씩이라 취소할 틈이 있다
         File.WriteAllBytes(Path.Combine(folder, name), bytes);
         string sha = Convert.ToHexStringLower(SHA256.HashData(badHash ? [1, 2, 3] : bytes));
         File.WriteAllText(Path.Combine(folder, "SHA256SUMS.txt"), $"{sha}  {name}\n");
@@ -204,8 +204,10 @@ public sealed class M13UpdateTests
             AppDriver.WaitFor(() => app.Exists("dialog.confirm"), b => b, "받기 안내");
             app.Invoke("dialog.confirm");
             AppDriver.WaitFor(() => app.Exists("update.progress"), b => b, "진행 대화상자");
+            // 설치 파일 본문을 실제로 받기 시작한 뒤에 취소한다 (G4 M13 2라운드 중요 4)
+            AppDriver.WaitFor(() => app.Find("update.progress").Current.Name, n => n.Contains("%") && !n.Contains(" 0%"), "받는 중");
             app.Invoke("dialog.cancel");   // 취소
-            AppDriver.WaitFor(() => Logged(app, "updateDownload", x => x.GetProperty("outcome").GetString() == "failed"), b => b, "받기 멈춤");
+            AppDriver.WaitFor(() => Logged(app, "updateDownload", x => x.GetProperty("outcome").GetString() == "failed" && x.GetProperty("kind").GetString() == "cancelled"), b => b, "받기 멈춤 (취소)");
             app.WaitDiag(d => M5Fixtures.Str(d, "update", "phase"), p => p == "idle", "업데이트 쉼");
             Assert.False(Logged(app, "updateLaunch"));
             Assert.False(app.Exists("update.fail.retry"));   // 사용자가 취소한 것은 실패 알림이 아니다
@@ -235,6 +237,8 @@ public sealed class M13UpdateTests
             AppDriver.WaitFor(() => app.Exists("dialog.confirm") && app.Find("dialog.panel").Current.Name == "설치를 시작할까요?", b => b, "설치 확인");
             app.Invoke("dialog.confirm");
             AppDriver.WaitFor(() => Logged(app, "updateLaunch", x => x.TryGetProperty("dryRun", out var dr) && dr.GetBoolean()), b => b, "모의 실행");
+            // 모의 실행 뒤에는 측정 시작 막기가 풀린다 (G4 M13 2라운드 중요 4)
+            app.WaitDiag(d => (M5Fixtures.Str(d, "update", "phase"), M5Fixtures.Str(d, "update", "startsBlocked")), s => s == ("idle", "False"), "막기 풂");
             Assert.Equal(0, app.Close());
         }
         finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }

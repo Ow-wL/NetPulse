@@ -297,7 +297,9 @@ public sealed class SettingsScreen : Screen
             : !on ? "새 판 알림이 꺼져 있어 확인하지 않습니다."
             : newer ? $"ClutchLink {u.Found!.Version}이 나왔습니다." + (!installed ? " " + NetPulse.App.Update.UpdateService.PortableNote : u.Found.Ready ? "" : " 설치 파일은 아직 올라오지 않았습니다.")
             : "지금 쓰는 판이 최신입니다.";
-        updateStatus.Text = (result ?? state) + " · " + last;
+        // 끄기를 어디에도 남기지 못했으면 카드에 계속 보인다 (G4 M13 2라운드 차단 2)
+        string unsaved = Context.Updates?.OffNotSaved == true ? "끄기를 저장하지 못해 다음 실행에서 다시 켜질 수 있습니다. " : "";
+        updateStatus.Text = unsaved + (result ?? state) + " · " + last;
         AutomationProperties.SetName(updateStatus, updateStatus.Text);
     }
 
@@ -428,6 +430,7 @@ public sealed class SettingsScreen : Screen
         var lines = new List<string>();
         int n = Context.Host.World.ReadOnlyRecordPaths.Count;
         if (n > 0) lines.Add(MigrationTexts.ReadOnlyFolders(n));
+        if (R.RecordStartup.LegacyConflict) lines.Add(MigrationTexts.LegacyConflict);
         if (migrationNote is not null) lines.Add(migrationNote);
         else if (MigrationTexts.SettingsStatus(R.Migration) is { } st) lines.Add(st);
         legacyText.Text = string.Join(" ", lines);

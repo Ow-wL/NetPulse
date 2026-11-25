@@ -434,6 +434,7 @@ public sealed partial class AppShell : Window
             host.BlockStarts();
             runTimer?.Stop();
             updates?.Dispose();   // 업데이트 확인·받기를 멈춘다 (M13 설계 U4)
+            var updatesDrain = updates?.DrainAsync(Waits.CloseWrites) ?? Task.CompletedTask;   // 취소된 받기가 시도 폴더를 지우고 끝나기를 (G4 M13 2라운드 중요 3)
             // 기록을 옮기는 중이면 멈춤을 보낸다: 지금 기록 하나를 끝내거나 되돌리고 멈춘다 (M9 설계 A1 표). 아래에서 독점이 풀리기를 기다린다
             if (screens.Prepared("settings") is SettingsScreen settingsScreen) settingsScreen.StopMove();
             // 종료를 시작하면 화면의 프레임 구독·쌓인 프레임 작업부터 끊는다 (M7 이월 4, M9 설계 C2)
@@ -448,6 +449,7 @@ public sealed partial class AppShell : Window
             log.Write("closeCleanup", new { snapshotLayers = ui.Theme.SnapshotLayersInTree, inTransition = ui.Theme.InTransition, rendering = ui.Theme.RenderingSubscribed });
             AppWindow.Hide();
             await diagnosisStop;   // 진단을 먼저 멈춘다: 억제 → 취소 → 최대 3초 (M6 설계 3.4)
+            await updatesDrain;
             // 옮기기가 멈추고 되돌림·정리·독점 놓기까지 끝날 때를 기다린다 (기록 하나 복사 중이면 그 파일 사이에서 멈춘다).
             // 출입문 상태를 엿보는 대신 작업 자체에 합류한다 (G4 M9 1라운드 b1). 한도를 넘으면 기록하고 계속한다
             // 한도를 넘어도 끝까지 기다린다 (G4 M9 2라운드 b1): 옮기기가 독점을 놓기 전에는 초안 메모가 저장되지 않고, 끊으면 정리도 남는다.

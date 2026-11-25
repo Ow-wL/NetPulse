@@ -8,6 +8,9 @@ public static class MigrationTexts
     private static string Legacy => NetPulse.Core.Product.LegacyName;
     private static string Name => NetPulse.Core.Product.Name;
 
+    /// <summary>고른 저장 위치가 이전 이름 앱의 기록 위치와 같을 때 (G4 M13 2라운드 중요 1)</summary>
+    public static string LegacyConflict => $"고른 저장 위치는 {Legacy}가 쓰던 폴더라 새 측정은 기본 위치에 저장합니다. 그 폴더의 기록은 읽기만 합니다. 다른 폴더로 바꾸면 그 폴더에 저장합니다.";
+
     /// <summary>홈 안내 (이번 시작에서 이관을 시도했을 때만, A1-9). 없으면 null.</summary>
     public static string? HomeNotice(MigrationResult? r)
     {

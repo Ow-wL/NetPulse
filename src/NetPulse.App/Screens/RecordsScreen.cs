@@ -771,6 +771,7 @@ public sealed class RecordsScreen : Screen
             Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RunOnePerFrame;
             frameHooked = false;
             perFrame.Clear();
+            timelineQueued = false;   // 버린 조각에 타임라인 예약이 있었으면 함께 푼다 (G4 M13 2라운드 사소)
             return;
         }
         // 앞서 넘긴 조각이 아직 돌지 않았으면 이번 프레임은 넘기지 않는다: 낮은 우선순위 조각은 프레임이 이어지는 동안 밀렸다가
@@ -785,7 +786,12 @@ public sealed class RecordsScreen : Screen
             inFlight--;
             Context.QueueDiag();   // 낮은 우선순위라 이 조각(과 조각이 새로 예약한 것) 뒤에 진단을 쓴다
             if (!Context.IsClosing() && !Suspended && gen == renderGen) next();
-        })) inFlight--;
+            else if (ReferenceEquals(next, timelineAction)) timelineQueued = false;
+        }))
+        {
+            inFlight--;
+            if (ReferenceEquals(next, timelineAction)) timelineQueued = false;   // 큐가 거절한 타임라인 예약도 푼다 (G4 M13 2라운드 사소)
+        }
     }
 
     private int inFlight;
@@ -798,11 +804,14 @@ public sealed class RecordsScreen : Screen
 
     public override TimelinePanel? SettleTimeline => timeline;
 
+    private Action? timelineAction;
+
     private void QueueTimeline()
     {
-        if (timelineQueued) return;
+        if (timelineQueued || Suspended) return;   // 숨긴 동안은 OnePerFrame이 받지 않는다 (예약만 남지 않게)
         timelineQueued = true;
-        OnePerFrame(() => { timelineQueued = false; RenderProfile.Time("records.timeline", () => DrawTimelineNow(background: true)); });
+        timelineAction = () => { timelineQueued = false; RenderProfile.Time("records.timeline", () => DrawTimelineNow(background: true)); };
+        OnePerFrame(timelineAction);
     }
 
     private void RenderDetailRest(OpenedRecord opened, RecordDetailView v, LibraryItem? item, Func<long, string> label)

@@ -241,11 +241,37 @@ public sealed class UpdateClientTests
             Assert.True(File.Exists(Path.Combine(elsewhere, "victim.txt")));   // 링크 너머는 그대로
             Directory.Delete(link);
 
-            // 시도 폴더 지우기는 상위를 쥔 채, 안의 보통 파일만
+            // 새 폴더는 나이 기준 안이면 남긴다. 하위 폴더가 있거나 쓰는 중(설치기 실행 중)인 파일이 있으면 지우지 않고 세지 않는다 (G4 M13 2라운드 중요 2·4)
+            var fresh = Path.Combine(updates, Guid.NewGuid().ToString("N"));
+            var nested = Path.Combine(updates, Guid.NewGuid().ToString("N"));
+            var busy = Path.Combine(updates, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(nested, "inner"));
+            File.WriteAllText(Path.Combine(nested, "n.exe"), "n");
+            Directory.CreateDirectory(fresh);
+            Directory.CreateDirectory(busy);
+            File.WriteAllText(Path.Combine(busy, "b.exe"), "b");
+            Assert.Equal(0, UpdateFolder.CleanupOld(root, TimeSpan.FromHours(1), DateTime.UtcNow));
+            Assert.True(Directory.Exists(fresh));
+            using (new FileStream(Path.Combine(busy, "b.exe"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.Equal(1, UpdateFolder.CleanupOld(root, TimeSpan.Zero, DateTime.UtcNow.AddMinutes(1)));   // fresh만
+                Assert.True(File.Exists(Path.Combine(busy, "b.exe")));
+                Assert.True(Directory.Exists(Path.Combine(nested, "inner")));
+            }
+            Assert.False(Directory.Exists(fresh));
+            Assert.Equal(1, UpdateFolder.CleanupOld(root, TimeSpan.Zero, DateTime.UtcNow.AddMinutes(1)));   // 놓은 뒤 busy
+            Assert.False(Directory.Exists(busy));
+            Assert.True(Directory.Exists(nested));   // 하위 폴더가 있어 남는다
+
+            // 시도 폴더 지우기는 만들 때 연 핸들들을 쥔 채, 안의 보통 파일만
             using var a = UpdateFolder.Create(root);
             using (var f = a.CreateNew("y.bin")) f.WriteByte(1);
-            a.Delete();
+            Assert.True(a.Delete());
             Assert.False(Directory.Exists(a.FullPath));
+            using var b = UpdateFolder.Create(root);
+            using (b.CreateNew("z.bin"))
+                Assert.False(b.Delete());   // 쓰는 중이면 지우지 못했다고 알린다
+            Assert.True(Directory.Exists(b.FullPath));
         }
         finally
         {
@@ -260,11 +286,19 @@ public sealed class UpdateClientTests
         // G4 M13 1라운드 차단 1: 문이 닫히면 보내지 않는다 (리다이렉트 다음 홉도)
         int calls = 0;
         var fake = new FakeHandler(req => req.RequestUri!.Host == "github.com" ? Redirect(Cdn + "x") : Ok("abcd"));
-        using var client = new UpdateClient("1.1.0", fake) { Gate = () => ++calls < 2 };   // 첫 홉만 열린다
+        using var client = new UpdateClient("1.1.0", fake) { Gate = _ => ++calls < 2 };   // 첫 홉만 열린다
         var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() => client.InstallerAsync(Release(), new MemoryStream(), null, TestContext.Current.CancellationToken));
         Assert.Equal("state", ex.Kind);
         Assert.Single(fake.Sent);
         Assert.Equal(1, client.Sent);
+
+        // 문은 그 요청의 취소 신호를 받는다: 시도가 취소되면 다음 홉을 보내지 않는다 (G4 M13 2라운드 차단 1)
+        using var attempt = new CancellationTokenSource();
+        var fake2 = new FakeHandler(req => { attempt.Cancel(); return req.RequestUri!.Host == "github.com" ? Redirect(Cdn + "x") : Ok("abcd"); });
+        using var client2 = new UpdateClient("1.1.0", fake2) { Gate = ct => !ct.IsCancellationRequested };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client2.InstallerAsync(Release(), new MemoryStream(), null, attempt.Token));
+        Assert.Single(fake2.Sent);
+        Assert.Equal(1, client2.Sent);
     }
 
     [Fact]

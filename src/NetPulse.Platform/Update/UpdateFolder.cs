@@ -32,7 +32,7 @@ public sealed class UpdateFolder : IDisposable
         {
             folder.Hold(root, create: false);
             folder.Hold(Path.Combine(root, UpdatesName), create: true);
-            folder.Hold(folder.FullPath, create: true, mustBeNew: true);
+            folder.Hold(folder.FullPath, create: true, mustBeNew: true, delete: true);   // 지울 때도 이 핸들로 (이름으로 다시 열지 않는다)
             return folder;
         }
         catch
@@ -59,17 +59,14 @@ public sealed class UpdateFolder : IDisposable
     }
 
     /// <summary>
-    /// 이 시도 폴더를 지운다 (G4 M13 1라운드 차단 3): 사용자 폴더·<c>updates</c> 핸들은 쥔 채(바꿔치기 막음) 시도 폴더 안의 보통 파일만 지우고
-    /// 시도 폴더를 지운다. 재분석 지점·하위 폴더는 따라가지도 지우지도 않는다 (앱은 시도 폴더 안에 그런 것을 만들지 않는다).
+    /// 이 시도 폴더를 지운다 (G4 M13 1·2라운드): 만들 때 연 핸들들(사용자 폴더·<c>updates</c>·시도 폴더, 삭제 공유 없음)을 쥔 채
+    /// 안의 보통 파일만 핸들로 지우고, 시도 폴더는 그 핸들에 삭제 표시를 해 닫을 때 지운다. 재분석 지점·하위 폴더는 따라가지도 지우지도 않는다.
+    /// 지웠으면 true (남은 것이 있으면 폴더는 그대로).
     /// </summary>
-    public void Delete()
+    public bool Delete()
     {
-        try
-        {
-            if (held.Count == 3) { held[2].Dispose(); held.RemoveAt(2); }
-            DeleteAttempt(FullPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { return held.Count == 3 && DeleteHeld(held[2], FullPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         finally { Dispose(); }
     }
 
@@ -97,34 +94,49 @@ public sealed class UpdateFolder : IDisposable
             if (name.Length != 32 || !name.All(Uri.IsHexDigit)) continue;
             try
             {
-                if (IsReparse(dir) || nowUtc - Directory.GetCreationTimeUtc(dir) < olderThan) continue;
-                DeleteAttempt(dir);
-                removed++;
+                // 링크를 따라가지 않고 삭제 권한으로 쥔다 (링크·폴더 아님이면 거부). 쥔 뒤의 경로는 그 객체다 (삭제 공유가 없어 이름 바꾸기 막힘)
+                try { holder.Hold(dir, create: false, delete: true); }
+                catch (IOException) { continue; }
+                var h = holder.held[^1];
+                holder.held.RemoveAt(holder.held.Count - 1);
+                using (h)
+                {
+                    if (nowUtc - Directory.GetCreationTimeUtc(dir) < olderThan) continue;
+                    if (DeleteHeld(h, dir)) removed++;   // 실제로 지운 것만 센다 (G4 2라운드 중요 2)
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return removed;
     }
 
-    /// <summary>시도 폴더 하나: 링크를 따라가지 않고 쥔 채 그 안의 보통 파일만 지우고, 핸들을 놓은 뒤 빈 폴더를 지운다 (남은 것이 있으면 그대로 둔다).</summary>
-    private static void DeleteAttempt(string dir)
+    /// <summary>
+    /// 쥔 시도 폴더(<paramref name="dir"/>, 핸들 <paramref name="dirHandle"/>) 안의 보통 파일을 하나씩 링크를 따라가지 않고 삭제 권한으로 열어
+    /// 보통 파일임을 핸들로 확인한 뒤 그 핸들에 삭제 표시를 한다. 하나라도 남으면 false. 다 지웠으면 폴더 핸들에 삭제 표시 (닫을 때 지워짐).
+    /// </summary>
+    private static bool DeleteHeld(SafeFileHandle dirHandle, string dir)
     {
-        using (var guard = new UpdateFolder(dir))
+        bool left = false;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
         {
-            try { guard.Hold(dir, create: false); }
-            catch (IOException) { return; }   // 링크이거나 열 수 없음: 건드리지 않는다
-            foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+            using var f = CreateFileW(entry, DeleteAccess | FileReadAttributes, 0, IntPtr.Zero, OpenExisting, FileFlagOpenReparsePoint | FileFlagBackupSemantics, IntPtr.Zero);
+            if (f.IsInvalid || !GetFileInformationByHandleEx(f, FileAttributeTagInfoClass, out var tag, (uint)Marshal.SizeOf<FileAttributeTagInfo>())
+                || (tag.FileAttributes & (FileAttributeReparsePoint | FileAttributeDirectory | FileAttributeReadOnly)) != 0 || !MarkDelete(f))
             {
-                var attrs = File.GetAttributes(entry);
-                if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) continue;
-                File.SetAttributes(entry, FileAttributes.Normal);
-                File.Delete(entry);
+                left = true;   // 쓰는 중(설치기 실행 중)·링크·하위 폴더: 건드리지 않는다
+                continue;
             }
         }
-        Directory.Delete(dir, recursive: false);   // 비어 있지 않으면 실패 (링크로 바뀌었어도 링크만 지워지고 따라가지 않는다)
+        return !left && MarkDelete(dirHandle);   // 비어 있지 않으면 실패
     }
 
-    private void Hold(string path, bool create, bool mustBeNew = false)
+    private static bool MarkDelete(SafeFileHandle h)
+    {
+        byte yes = 1;
+        return SetFileInformationByHandle(h, FileDispositionInfoClass, ref yes, 1);
+    }
+
+    private void Hold(string path, bool create, bool mustBeNew = false, bool delete = false)
     {
         if (create)
         {
@@ -136,7 +148,7 @@ public sealed class UpdateFolder : IDisposable
         }
         // 링크를 따라가지 않고(OPEN_REPARSE_POINT) 폴더로(BACKUP_SEMANTICS) 연다. 삭제 공유 없이: 이름 바꾸기·지우기 막음
         // 목록 읽기 권한도 함께: 속성 읽기만 가진 핸들은 공유 규칙 검사에 들어가지 않아 이름 바꾸기를 막지 못한다
-        var h = CreateFileW(path, FileListDirectory | FileReadAttributes, FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting,
+        var h = CreateFileW(path, FileListDirectory | FileReadAttributes | (delete ? DeleteAccess : 0), FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting,
             FileFlagBackupSemantics | FileFlagOpenReparsePoint, IntPtr.Zero);
         if (h.IsInvalid)
         {
@@ -158,16 +170,12 @@ public sealed class UpdateFolder : IDisposable
         held.Add(h);
     }
 
-    private static bool IsReparse(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
-
-
-
-    private const uint FileListDirectory = 0x0001, FileReadAttributes = 0x0080;
+    private const uint FileListDirectory = 0x0001, FileReadAttributes = 0x0080, DeleteAccess = 0x00010000;
     private const uint FileShareRead = 0x1, FileShareWrite = 0x2;
     private const uint OpenExisting = 3;
     private const uint FileFlagBackupSemantics = 0x02000000, FileFlagOpenReparsePoint = 0x00200000;
-    private const int FileAttributeTagInfoClass = 9;
-    private const uint FileAttributeReparsePoint = 0x400, FileAttributeDirectory = 0x10;
+    private const int FileAttributeTagInfoClass = 9, FileDispositionInfoClass = 4;
+    private const uint FileAttributeReparsePoint = 0x400, FileAttributeDirectory = 0x10, FileAttributeReadOnly = 0x1;
     private const int ErrorAlreadyExists = 183;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -183,6 +191,10 @@ public sealed class UpdateFolder : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle h, int infoClass, out FileAttributeTagInfo info, uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle h, int infoClass, ref byte deleteFile, uint size);
 }
 
 /// <summary>

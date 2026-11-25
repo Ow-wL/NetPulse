@@ -17,8 +17,8 @@ internal interface IUpdateFeed : IDisposable
 {
     /// <summary>시험 피드면 참: 설치기 실행은 늘 모의 실행 (설계 U4 5절)</summary>
     bool Local { get; }
-    /// <summary>보내기 직전마다(리다이렉트 홉 포함) 부르는 문. 거짓이면 보내지 않는다 (G4 M13 1라운드 차단 1)</summary>
-    Func<bool>? Gate { get; set; }
+    /// <summary>보내기 직전마다(리다이렉트 홉 포함) 그 요청의 취소 신호와 함께 부르는 문. 거짓이면 보내지 않는다 (G4 M13 1·2라운드 차단 1)</summary>
+    Func<CancellationToken, bool>? Gate { get; set; }
     /// <summary>실제로 보낸 요청 수 (홉마다)</summary>
     int Sent { get; }
     Task<CheckResult> CheckAsync(CancellationToken ct);
@@ -29,7 +29,7 @@ internal interface IUpdateFeed : IDisposable
 internal sealed class GitHubFeed(UpdateClient client) : IUpdateFeed
 {
     public bool Local => false;
-    public Func<bool>? Gate { get => client.Gate; set => client.Gate = value; }
+    public Func<CancellationToken, bool>? Gate { get => client.Gate; set => client.Gate = value; }
     public int Sent => client.Sent;
     public Task<CheckResult> CheckAsync(CancellationToken ct) => client.CheckAsync(ct);
     public Task<string> SumsAsync(LatestRelease release, CancellationToken ct) => client.SumsAsync(release, ct);
@@ -46,18 +46,19 @@ internal sealed class LocalFeed(string folder) : IUpdateFeed
 {
     private int sent;
     public bool Local => true;
-    public Func<bool>? Gate { get; set; }
+    public Func<CancellationToken, bool>? Gate { get; set; }
     public int Sent => Volatile.Read(ref sent);
 
-    private void Send()
+    private void Send(CancellationToken ct)
     {
-        if (Gate is { } gate && !gate()) throw new UpdateDownloadException("state");
+        ct.ThrowIfCancellationRequested();
+        if (Gate is { } gate && !gate(ct)) throw new UpdateDownloadException("state");
         Interlocked.Increment(ref sent);
     }
 
     public Task<CheckResult> CheckAsync(CancellationToken ct)
     {
-        try { Send(); }
+        try { Send(ct); }
         catch (UpdateDownloadException ex) { return Task.FromResult(new CheckResult(CheckOutcome.Failed, null, ex.Kind, null, null)); }
         var status = Path.Combine(folder, "latest.status");
         if (File.Exists(status) && int.TryParse(File.ReadAllText(status).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int code))
@@ -71,7 +72,7 @@ internal sealed class LocalFeed(string folder) : IUpdateFeed
 
     public Task<string> SumsAsync(LatestRelease release, CancellationToken ct)
     {
-        Send();
+        Send(ct);
         var path = Path.Combine(folder, UpdateSource.SumsName);
         if (!File.Exists(path)) throw new UpdateDownloadException("status", 404);
         if (new FileInfo(path).Length > UpdateSource.SumsLimitBytes) throw new UpdateDownloadException("too-large");
@@ -80,7 +81,7 @@ internal sealed class LocalFeed(string folder) : IUpdateFeed
 
     public async Task InstallerAsync(LatestRelease release, Stream destination, IProgress<long>? progress, CancellationToken ct)
     {
-        Send();
+        Send(ct);
         var path = Path.Combine(folder, release.InstallerName);
         if (!File.Exists(path)) throw new UpdateDownloadException("status", 404);
         if (new FileInfo(path).Length > UpdateSource.InstallerLimitBytes) throw new UpdateDownloadException("too-large");
@@ -102,9 +103,10 @@ internal sealed class LocalFeed(string folder) : IUpdateFeed
 
 /// <summary>
 /// 업데이트 알림과 설치 (M13 설계 U4). UI 스레드에서만 부른다 (호스트 상태 알림만 다른 스레드에서 와서 취소만 한다).
-/// - 접속은 동의가 켜졌고 측정 중이 아닐 때만. 보내기 직전마다(홉 포함) 문으로 동의·측정·종료·요청 순번을 다시 본다 (G4 1라운드 차단 1).
-///   측정이 시작되면 호스트 상태 게시에서 곧바로 진행 중인 요청을 취소한다 (UI 알림 순서에 기대지 않음).
-/// - 끄기를 저장하지 못하면 사용자 폴더에 표식(<c>update-off</c>)을 남겨 다음 실행에서도 꺼진 것으로 본다 (차단 2).
+/// - 접속은 동의가 켜졌고 측정 중이 아닐 때만. 시도마다 취소 신호를 호스트의 <see cref="MeasurementHost.IdleToken"/>에 묶고,
+///   보내기 직전마다(홉 포함) 그 시도의 신호·종료·동의·잠금 안 호스트 상태를 본다 (G4 2라운드 차단 1). 측정 시작은 세션을 열기 전에 그 신호를 끊는다.
+/// - 끄기를 저장하지 못하면 사용자 폴더에 표식(<c>update-off</c>)을 남겨 다음 실행에서도 꺼진 것으로 본다. 둘 다 못 남기면 설정 카드에 계속 알린다.
+///   켜기는 저장과 표식 지우기가 모두 돼야 켜진다 (2라운드 차단 2).
 /// - 새 판은 앱 안 알림(단추). 창을 숨긴 동안에는 알림이 쌓였다가 다시 열 때 보인다 (ToastHost.Hold).
 /// - [업데이트]: 고정 ID로 다시 확인 → 안내 → 새 시도 폴더에 받기 → 해시 → 출처 표시 → 설치 확인 → 잠금 쥔 채 재해시 → 셸 직전 측정 시작 막기 → 설치기 → 앱 정상 종료.
 ///   시도마다 순번·취소·진행 대화상자를 함께 가진다 (중요 1). 포터블은 안내만 (사용자 결정).
@@ -129,9 +131,11 @@ public sealed class UpdateService : IDisposable
     private readonly HashSet<string> notifiedThisRun = [];
     private readonly string offMarker;
     private bool forcedOff;            // 끄기를 저장하지 못했거나 표식이 남아 있음: 저장된 값과 무관하게 꺼짐
-    private CancellationTokenSource? work;   // 지금 시도의 취소 (호스트 상태 게시가 다른 스레드에서 Cancel한다)
-    private int seq;                   // 요청 순번: 취소·끄기마다 오른다. 문은 이 값이 시도 때 값과 같을 때만 연다
-    private int allowedSeq = -1;
+    private bool offUnsaved;           // 끄기를 설정에도 표식에도 남기지 못함: 다음 실행에서 다시 켜질 수 있다 (카드에 계속 보인다)
+    private CancellationTokenSource? work;   // 지금 시도의 취소 (호스트의 쉬는 신호에 묶임)
+    private int seq;                   // 시도 순번: 시작·취소·끄기마다 오른다. 늦게 온 결과·대화상자 소유를 가른다
+    private Action? hostChanged;       // 종료 때 구독을 푼다
+    private readonly List<Task> running = [];   // 받기·설치 시도 (종료 때 정리까지 합류)
     private string phase = "idle";     // idle·checking·downloading·launching
     private string? lastOutcome;
     private bool wasMeasuring;
@@ -162,7 +166,7 @@ public sealed class UpdateService : IDisposable
         this.feed = feed;
         this.installed = installed;
         offMarker = Path.Combine(userData, "update-off");
-        forcedOff = File.Exists(offMarker);
+        forcedOff = MarkerPresent();
         if (feed is not null) feed.Gate = MayProceed;
         timer = dispatcher.CreateTimer();
         timer.IsRepeating = false;
@@ -201,22 +205,30 @@ public sealed class UpdateService : IDisposable
     /// <summary>동의 질문을 띄워야 하는가 (설계 U4 2절): 이번 실행에서 접속할 수 있고 아직 답하지 않았다 (끄기 표식도 없음)</summary>
     public bool NeedsConsent => Enabled && Prefs.Check is null && !Volatile.Read(ref forcedOff);
 
-    /// <summary>보내기 직전의 문 (작업 스레드에서도 불린다): 동의·측정 아님·종료 아님·이 시도의 순번.</summary>
-    private bool MayProceed() =>
-        !Volatile.Read(ref disposed) && !closing() && Consented && Idle && Volatile.Read(ref seq) == Volatile.Read(ref allowedSeq);
+    /// <summary>끄기를 어디에도 남기지 못했는가 (설정 카드가 계속 알린다)</summary>
+    public bool OffNotSaved => offUnsaved;
+
+    /// <summary>
+    /// 보내기 직전의 문 (작업 스레드에서도 불린다, G4 2라운드 차단 1): 그 요청을 만든 시도의 신호(<paramref name="ct"/>, 시도 취소·측정 시작에 묶임)가
+    /// 살아 있고, 종료(<see cref="Dispose"/>가 맨 먼저 쓰는 값)가 아니고, 동의했고, 호스트가 잠금 안에서 측정하지 않는 상태일 때만.
+    /// 화면의 closing은 종료 시작에서 곧바로 Dispose를 부르므로 여기서는 Dispose 표시만 본다 (스레드 사이 가시성).
+    /// </summary>
+    private bool MayProceed(CancellationToken ct) =>
+        !ct.IsCancellationRequested && !Volatile.Read(ref disposed) && Consented && host.IdleNow;
 
     /// <summary>앱이 뜬 뒤 한 번: 오래된 시도 폴더 정리, 첫 자동 확인 예약, 저장해 둔 새 판 알림 (접속 없이).</summary>
     public void Start()
     {
-        try { UpdateFolder.CleanupOld(userData, UpdateSource.Interval, DateTime.UtcNow); }
+        // 단일 실행이라 지금 쓰는 시도 폴더는 없다. 실행 중인 설치기 파일은 지워지지 않아 그 폴더는 남는다 (G4 2라운드 중요 3)
+        try { UpdateFolder.CleanupOld(userData, TimeSpan.Zero, DateTime.UtcNow); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        // 끄기 표식이 남아 있으면 이번에는 저장을 다시 시도하고, 되면 표식을 지운다
-        if (forcedOff && settings.Update(f => f with { Update = f.UpdateOrDefault with { Check = false } }) == SettingsSaveResult.Saved)
+        // 끄기 표식이 남아 있으면 이번에는 저장을 다시 시도하고, 되면 표식을 지운다 (못 지우면 표식이 끄기를 계속 지킨다)
+        if (forcedOff && SaveCheck(false) == SettingsSaveResult.Saved)
             TryDeleteMarker();
         wasMeasuring = !Idle;
-        host.Changed += () => dispatcher.TryEnqueue(OnHostChanged);
-        // 측정 시작은 게시 순간 곧바로 취소한다 (어느 스레드든, UI 큐를 기다리지 않음)
-        host.Published += s => { if (!IsIdle(s.State)) CancelToken(); };
+        // 측정 시작의 취소는 호스트의 쉬는 신호가 맡는다 (BeginAttempt). 여기서는 화면 상태만 맞춘다
+        hostChanged = () => dispatcher.TryEnqueue(OnHostChanged);
+        host.Changed += hostChanged;
         Schedule(UpdateSource.StartDelay);
         ShowSavedNotice();
     }
@@ -231,34 +243,73 @@ public sealed class UpdateService : IDisposable
         {
             Volatile.Write(ref forcedOff, true);   // 저장 결과와 무관하게 이번 실행은 곧바로 꺼짐
             CancelWork("consent-off");
-        }
-        var result = settings.Update(f => f with { Update = f.UpdateOrDefault with { Check = on, AskedAt = f.UpdateOrDefault.AskedAt ?? DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture) } });
-        log.Write("updateConsent", new { on, saved = result.ToString() });
-        if (on)
-        {
-            if (TryDeleteMarker()) Volatile.Write(ref forcedOff, false);   // 표식을 못 지우면 꺼진 채로 둔다 (안전한 쪽)
-            Schedule(UpdateSource.StartDelay);
-        }
-        else if (result == SettingsSaveResult.Saved)
-        {
-            // 저장됐으면 표식은 필요 없다. 끄기는 저장된 값(false)이 지킨다
-            TryDeleteMarker();
-            Volatile.Write(ref forcedOff, false);
+            var saved = SaveCheck(false);
+            bool marked = false;
+            if (saved == SettingsSaveResult.Saved)
+            {
+                // 저장됐으면 끄기는 저장된 값이 지킨다. 표식은 지우되, 못 지워도 끄기와 같은 뜻이라 꺼진 채로 둔다
+                if (TryDeleteMarker()) Volatile.Write(ref forcedOff, false);
+                offUnsaved = false;
+            }
+            else
+            {
+                marked = TryWriteMarker();
+                offUnsaved = !marked;   // 어디에도 남기지 못함: 다음 실행이 옛 동의로 접속할 수 있다 → 카드에 계속 보인다
+                toasts.Show(ToastKind.Warning, "설정을 저장하지 못했습니다", marked
+                    ? "이번 실행과 다음 실행에서 새 판 알림은 꺼져 있습니다."
+                    : "이번 실행에서는 꺼졌지만 다음 실행에서 다시 켜질 수 있습니다. 설정 폴더를 확인한 뒤 한 번 더 꺼 주세요.");
+            }
+            log.Write("updateConsent", new { on, saved = saved.ToString(), marked });
         }
         else
         {
-            try { File.WriteAllText(offMarker, DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.Write("updateConsentMarker", new { written = false }); }
-            toasts.Show(ToastKind.Warning, "설정을 저장하지 못했습니다", "이번 실행에서는 새 판 알림이 꺼졌습니다. 다음 실행에서 다시 켜져 있으면 설정 → 업데이트에서 한 번 더 꺼 주세요.");
-            // forcedOff는 참으로 남는다 (이번 실행), 표식이 남았으면 다음 실행도
+            // 켜기는 저장과 표식 지우기가 모두 돼야 켜진다 (G4 2라운드 차단 2). 하나라도 실패하면 꺼진 쪽으로 되돌리고 알린다
+            bool? before = Prefs.Check;
+            var saved = SaveCheck(true);
+            bool cleared = saved == SettingsSaveResult.Saved && TryDeleteMarker();
+            if (cleared)
+            {
+                Volatile.Write(ref forcedOff, false);
+                offUnsaved = false;
+                Schedule(UpdateSource.StartDelay);
+            }
+            else
+            {
+                // 저장소는 메모리 값을 먼저 바꾼다: 켜기 실패면 메모리도 되돌려 다른 설정 저장에 실려 나가지 않게 한다
+                if (saved != SettingsSaveResult.Saved) SaveCheck(before);   // 이전 값(답하지 않음 포함)으로
+                else SaveCheck(false);   // 저장은 됐지만 표식을 못 지움: 다음 실행은 표식으로 끈다. 저장 값도 끈 쪽으로 맞춘다
+                Volatile.Write(ref forcedOff, true);
+                toasts.Show(ToastKind.Warning, "새 판 알림을 켜지 못했습니다", saved != SettingsSaveResult.Saved
+                    ? "설정을 저장하지 못했습니다. 잠시 뒤 다시 켜 주세요."
+                    : "끄기 표식 파일을 지우지 못했습니다. 설정 폴더를 확인한 뒤 다시 켜 주세요.");
+            }
+            log.Write("updateConsent", new { on, saved = saved.ToString(), cleared });
         }
         Changed?.Invoke();
         queueDiag();
     }
 
+    private SettingsSaveResult SaveCheck(bool? on) =>
+        settings.Update(f => f with { Update = f.UpdateOrDefault with { Check = on, AskedAt = f.UpdateOrDefault.AskedAt ?? DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture) } });
+
+    /// <summary>표식이 있는가. 있는지 알 수 없으면(접근 실패) 있는 것으로 본다 (꺼진 쪽, G4 2라운드 차단 2)</summary>
+    private bool MarkerPresent()
+    {
+        try { File.GetAttributes(offMarker); return true; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return true; }
+    }
+
+    private bool TryWriteMarker()
+    {
+        try { File.WriteAllText(offMarker, DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture)); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>표식을 지운다. 지웠거나 원래 없으면 true (있는지 알 수 없으면 false)</summary>
     private bool TryDeleteMarker()
     {
-        try { if (File.Exists(offMarker)) File.Delete(offMarker); return true; }
+        try { File.Delete(offMarker); return !MarkerPresent(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
@@ -278,12 +329,11 @@ public sealed class UpdateService : IDisposable
 
     // ---------------- 시도 (순번·취소) ----------------
 
-    /// <summary>새 시도를 연다: 순번을 올리고 문을 이 순번에만 연다.</summary>
+    /// <summary>새 시도를 연다: 순번을 올리고, 취소 신호를 호스트의 쉬는 신호에 묶는다 (측정이 시작되면 함께 취소된다).</summary>
     private (int Seq, CancellationTokenSource Cts) BeginAttempt(string newPhase)
     {
         int mySeq = Interlocked.Increment(ref seq);
-        Volatile.Write(ref allowedSeq, mySeq);
-        var cts = new CancellationTokenSource();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(host.IdleToken);
         Volatile.Write(ref work, cts);
         phase = newPhase;
         queueDiag();
@@ -368,10 +418,12 @@ public sealed class UpdateService : IDisposable
         if (feed is null || !Consented || !Idle || phase != "idle") return false;
         var (mySeq, cts) = BeginAttempt("checking");
         CheckResult result;
+        bool cancelled;
         try { result = await feed.CheckAsync(cts.Token); }
         catch (OperationCanceledException) { result = new CheckResult(CheckOutcome.Failed, null, "cancelled", null, null); }
-        finally { EndAttempt(mySeq, cts); }
-        if (!Current(mySeq) || !Consented || disposed) { log.Write("updateCheck", new { outcome = "dropped", manual }); return false; }   // 끈 뒤 늦게 온 결과
+        finally { cancelled = cts.IsCancellationRequested; EndAttempt(mySeq, cts); }
+        // 끈 뒤·측정이 시작된 뒤 늦게 온 결과는 버린다 (신호만 취소되고 순번은 그대로일 수 있다, G4 2라운드 중요 3)
+        if (cancelled || !Current(mySeq) || !Consented || !Idle || disposed) { log.Write("updateCheck", new { outcome = "dropped", manual }); return false; }
         lastOutcome = result.Problem ?? result.Outcome.ToString().ToLowerInvariant();
         log.Write("updateCheck", new { outcome = result.Outcome.ToString(), problem = result.Problem, status = result.Status, manual });
         string now = DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture);
@@ -445,10 +497,11 @@ public sealed class UpdateService : IDisposable
         if (Prefs.Found is not { } saved) return null;
         var (mySeq, cts) = BeginAttempt("checking");
         CheckResult result;
+        bool cancelled;
         try { result = await feed.CheckAsync(cts.Token); }
         catch (OperationCanceledException) { result = new CheckResult(CheckOutcome.Failed, null, "cancelled", null, null); }
-        finally { EndAttempt(mySeq, cts); }
-        if (!Current(mySeq) || !Consented || disposed) return null;
+        finally { cancelled = cts.IsCancellationRequested; EndAttempt(mySeq, cts); }
+        if (cancelled || !Current(mySeq) || !Consented || !Idle || disposed) return null;
         if (result.Release is not { } r || r.Tag != saved.Tag || r.Owner != saved.Owner || r.Repo != saved.Repo)
         {
             log.Write("updateConfirm", new { ok = false, outcome = result.Outcome.ToString(), problem = result.Problem });
@@ -460,8 +513,24 @@ public sealed class UpdateService : IDisposable
 
     // ---------------- 받아서 설치 ----------------
 
-    /// <summary>[업데이트] (설계 U4 4절).</summary>
-    public async Task UpdateAsync(Control? opener)
+    /// <summary>[업데이트] (설계 U4 4절). 종료가 정리까지 합류할 수 있게 시도를 모아 둔다 (G4 2라운드 중요 3).</summary>
+    public Task UpdateAsync(Control? opener)
+    {
+        running.RemoveAll(t => t.IsCompleted);
+        var task = UpdateCoreAsync(opener);
+        running.Add(task);
+        return task;
+    }
+
+    /// <summary>종료: 취소를 받은 받기·설치 시도가 시도 폴더를 지우고 끝나기를 한도까지 기다린다 (UI 스레드, 실패는 관찰만).</summary>
+    public async Task DrainAsync(TimeSpan limit)
+    {
+        var all = Task.WhenAll(running.ToArray());
+        if (await Task.WhenAny(all, Task.Delay(limit)) != all) log.Write("updateCloseWait", new { left = running.Count(t => !t.IsCompleted) });
+        else if (all.IsFaulted) log.Write("updateCloseFault", new { type = all.Exception!.GetBaseException().GetType().Name });
+    }
+
+    private async Task UpdateCoreAsync(Control? opener)
     {
         if (!installed) { toasts.Show(ToastKind.Info, "포터블 판은 안내만 합니다", PortableNote); return; }   // 사용자 결정 "포터블은 안내만"
         var r = await ConfirmAsync();
@@ -603,17 +672,21 @@ public sealed class UpdateService : IDisposable
     public object Diag() => new
     {
         enabled = Enabled, check = Prefs.Check, consented = Consented, found = Prefs.Found?.Version, ready = Prefs.Found?.Ready, skipped = Prefs.Skipped,
-        phase, requests = feed?.Sent ?? 0, lastOutcome, local = feed?.Local, installed,
+        phase, requests = feed?.Sent ?? 0, lastOutcome, local = feed?.Local, installed, offUnsaved, startsBlocked = host.StartsBlocked,
     };
 
     private static DateTimeOffset? Time(string? s) =>
         s is not null && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t : null;
 
-    /// <summary>종료: 예약을 멈추고, 진행 중인 요청을 취소하고, 열린 확인 대화상자를 취소로 끝낸다. 남은 시도 폴더는 다음 시작의 정리가 지운다.</summary>
+    /// <summary>
+    /// 종료: 예약을 멈추고, 진행 중인 요청을 취소하고, 열린 확인 대화상자를 취소로 끝내고, 호스트 구독을 푼다.
+    /// 시도 폴더 정리는 취소된 시도가 스스로 하고, 종료는 <see cref="DrainAsync"/>로 합류한다. 그래도 남으면 다음 시작의 정리가 지운다.
+    /// </summary>
     public void Dispose()
     {
         if (disposed) return;
         Volatile.Write(ref disposed, true);
+        if (hostChanged is not null) host.Changed -= hostChanged;
         timer.Stop();
         CancelWork("closing");
         pendingAskCancel?.Invoke();
