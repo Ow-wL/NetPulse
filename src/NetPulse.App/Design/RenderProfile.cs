@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace NetPulse.App.Design;
 
@@ -9,6 +9,9 @@ namespace NetPulse.App.Design;
 internal static class RenderProfile
 {
     private static readonly Dictionary<string, List<double>> samples = [];
+    // 부분마다 시작·끝 시각 (M13 노트북 성능: 긴 프레임 하나에 어느 부분이 겹쳤는지 FramePacer가 맞춰 본다)
+    private static readonly List<(string Part, long Start, long End)> events = [];
+    private const int MaxEvents = 20_000;
 
     public static bool On { get; set; }
 
@@ -21,8 +24,12 @@ internal static class RenderProfile
         {
             if (!samples.TryGetValue(part, out var list)) samples[part] = list = [];
             list.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            if (events.Count < MaxEvents) events.Add((part, start, Stopwatch.GetTimestamp()));
         }
     }
+
+    /// <summary>지금까지 쌓인 부분별 시작·끝 (Stopwatch 시각). 비우지 않는다 (<see cref="Take"/>가 함께 비운다).</summary>
+    public static IReadOnlyList<(string Part, long Start, long End)> Events => events;
 
     public static object Take()
     {
@@ -32,6 +39,7 @@ internal static class RenderProfile
             return new { part = p.Key, count = v.Length, p95 = v[Math.Min(v.Length - 1, (int)Math.Ceiling(v.Length * 0.95) - 1)], max = v[^1], total = v.Sum() };
         }).ToArray();
         samples.Clear();
+        events.Clear();
         return result;
     }
 }

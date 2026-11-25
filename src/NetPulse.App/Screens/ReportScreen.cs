@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -602,7 +602,7 @@ public sealed class ReportScreen : Screen
         void OnFrame(object? sender, object e)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            while (old.Children.Count > 0 && watch.Elapsed < FrameBudget.PieceSlice) RemoveLastPiece(old);
+            RenderProfile.Time("report.clear", () => { while (old.Children.Count > 0 && watch.Elapsed < FrameBudget.PieceSlice) RemoveLastPiece(old); });
             if (old.Children.Count > 0 && !Context.IsClosing()) return;
             Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnFrame;
             if (ReferenceEquals(clearing, (EventHandler<object>)OnFrame)) { clearing = null; clearingOld = null; }
@@ -661,19 +661,23 @@ public sealed class ReportScreen : Screen
                 return;
             }
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            do
+            bool finished = false;
+            RenderProfile.Time("report.pieces", () =>
             {
-                if (!pieces.MoveNext())
+                do
                 {
-                    Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnFrame;
-                    if (ReferenceEquals(drawing, (EventHandler<object>)OnFrame)) drawing = null;
-                    drawComplete = true;
-                    Context.QueueDiag();
-                    return;
+                    if (!pieces.MoveNext()) { finished = true; return; }
+                    pieces.Current();
                 }
-                pieces.Current();
+                while (watch.Elapsed < FrameBudget.PieceSlice);
+            });
+            if (finished)
+            {
+                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnFrame;
+                if (ReferenceEquals(drawing, (EventHandler<object>)OnFrame)) drawing = null;
+                drawComplete = true;
+                Context.QueueDiag();
             }
-            while (watch.Elapsed < FrameBudget.PieceSlice);
         }
         if (drawing is { } previousDraw) Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= previousDraw;   // 옛 세대 (다음 프레임에 스스로 끊기 전에)
         if (Suspended || Visibility != Visibility.Visible) { drawing = null; pausedDraw = OnFrame; return; }

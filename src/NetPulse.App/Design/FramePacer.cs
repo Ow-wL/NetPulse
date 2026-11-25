@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Microsoft.UI.Xaml.Media;
 using NetPulse.Design.Tokens;
 
@@ -45,6 +45,8 @@ public sealed class FramePacer
     // 구간의 직전 시각 (M12 설계 G2: 첫 간격은 구간 시작부터 잰다. 전에는 구간 시작 전 콜백부터 재 앞 시간이 섞였다)
     private double segmentLast;
     private RefreshInfo? segmentRefresh;
+    // 구간 안 콜백마다 시각과 GC 누계 (M13 노트북 성능: 긴 프레임마다 GC·그리기 부분이 겹쳤는지 본다)
+    private List<(long Ts, int G0, int G1, int G2, double PauseMs)>? trace;
     private readonly List<double> window = [];
     private double windowStart;
     private int overWindows;
@@ -72,6 +74,41 @@ public sealed class FramePacer
         segment = [];
         segmentStart = clock.Elapsed.TotalSeconds;
         segmentLast = clock.Elapsed.TotalMilliseconds;
+        trace = [Snap()];
+        LastLongFrames = [];
+    }
+
+    private static (long, int, int, int, double) Snap() =>
+        (Stopwatch.GetTimestamp(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration().TotalMilliseconds);
+
+    /// <summary>
+    /// 마지막 구간의 긴 간격 (주사율의 긴 간격 기준, 모르면 41.67 ms)마다: 구간 시작부터 시각, 간격, 그 사이 GC 횟수·정지 시간,
+    /// 그 사이에 겹친 그리기 부분(<see cref="RenderProfile"/>, 겹친 ms). 부분도 GC도 없으면 배치·그리기 등 측정 밖의 일이다.
+    /// </summary>
+    public IReadOnlyList<object> LastLongFrames { get; private set; } = [];
+
+    private static IReadOnlyList<object> LongFrames(List<(long Ts, int G0, int G1, int G2, double PauseMs)> t, double threshold)
+    {
+        var events = RenderProfile.Events;
+        var result = new List<object>();
+        double Ms(long a, long b) => (b - a) * 1000.0 / Stopwatch.Frequency;
+        for (int i = 1; i < t.Count && result.Count < 40; i++)
+        {
+            double gap = Ms(t[i - 1].Ts, t[i].Ts);
+            if (gap <= threshold) continue;
+            long from = t[i - 1].Ts, to = t[i].Ts;
+            var parts = events.Where(e => e.End > from && e.Start < to)
+                .GroupBy(e => e.Part)
+                .Select(g => new { part = g.Key, count = g.Count(), ms = Math.Round(g.Sum(e => Ms(Math.Max(e.Start, from), Math.Min(e.End, to))), 1) })
+                .OrderByDescending(p => p.ms).Take(6).ToArray();
+            result.Add(new
+            {
+                atMs = Math.Round(Ms(t[0].Ts, to)), gapMs = Math.Round(gap, 1),
+                gc = new { gen0 = t[i].G0 - t[i - 1].G0, gen1 = t[i].G1 - t[i - 1].G1, gen2 = t[i].G2 - t[i - 1].G2, pauseMs = Math.Round(t[i].PauseMs - t[i - 1].PauseMs, 1) },
+                parts,
+            });
+        }
+        return result;
     }
 
     /// <summary>
@@ -84,6 +121,12 @@ public sealed class FramePacer
         segment = null;
         double now = clock.Elapsed.TotalMilliseconds;
         if (now > segmentLast) s.Add(now - segmentLast);
+        if (trace is { } t)
+        {
+            t.Add(Snap());
+            trace = null;
+            LastLongFrames = LongFrames(t, segmentRefresh?.Hz is { } th ? FrameContract.LongGap(th) : 41.67);
+        }
         var end = refresh();
         bool changed = segmentRefresh?.Hz != end.Hz || segmentRefresh?.Monitor != end.Monitor;
         return FrameStats.From(name, s, clock.Elapsed.TotalSeconds - segmentStart, segmentRefresh, changed);
@@ -124,7 +167,7 @@ public sealed class FramePacer
     private void OnRendering(object? sender, object e)
     {
         double now = clock.Elapsed.TotalMilliseconds;
-        if (segment is not null) { segment.Add(now - segmentLast); segmentLast = now; }   // 구간은 시작 시각부터 (다시 열린 뒤 첫 콜백 포함)
+        if (segment is not null) { segment.Add(now - segmentLast); segmentLast = now; trace?.Add(Snap()); }   // 구간은 시작 시각부터 (다시 열린 뒤 첫 콜백 포함)
         if (last >= 0)
         {
             double dt = now - last;

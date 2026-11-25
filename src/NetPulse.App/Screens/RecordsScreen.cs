@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
@@ -679,7 +679,7 @@ public sealed class RecordsScreen : Screen
         conclusionCard.Children.Add(Ui.Glass.Surface(GlassLevel.Content, conclusion, Radius.Outer, new Thickness(Space.S6)));
         content.Children.Add(conclusionCard);
         // 요약과 다음 확인 (M13 설계 C2): 관측 문장·큰 숫자·렉 순간·다음 확인. 기록마다 한 번 계산
-        if (!ReferenceEquals(guideFor, detail)) { guideFor = detail; guide = ResultGuide.For(r, a); }
+        if (!ReferenceEquals(guideFor, detail)) { guideFor = detail; RenderProfile.Time("records.detail.guidecalc", () => guide = ResultGuide.For(r, a)); }
         if (guide is { } gv)
         {
             string key = detail.Key;
