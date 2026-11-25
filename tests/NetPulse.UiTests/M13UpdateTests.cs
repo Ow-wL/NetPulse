@@ -78,7 +78,7 @@ public sealed class M13UpdateTests
             {
                 again.WaitDiag(d => d.GetProperty("guide").GetProperty("open").GetBoolean(), o => o, "가이드만 뜸");
                 Assert.True(again.Exists("guide.next"));   // 열린 것은 가이드다 (동의는 다시 묻지 않음)
-                Assert.False(Logged(again, "updateConsentAsked"));
+                Assert.Single(again.ReadLog(), e => e.GetProperty("kind").GetString() == "updateConsentAsked");   // 앱 기록은 이어 쓴다: 첫 실행의 한 번뿐
                 Assert.Equal(0, again.Close());
             }
         }
