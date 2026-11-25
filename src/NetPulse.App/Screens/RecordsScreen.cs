@@ -230,14 +230,28 @@ public sealed class RecordsScreen : Screen
         lastDetailOpen = (req, opening.IsCompleted);   // 캐시에서 바로 왔는가 (시험이 캐시를 안 탔음을 확인, M10 D3)
         var opened = await opening;
         // 타임라인의 창과 무관한 부분은 UI 밖에서 미리 구한다 (12시간 기록에서 UI 프레임을 막지 않게)
-        (TimelineData Timeline, RecordDetailView View)? prepared = opened?.Record.Header is null ? null : await Task.Run(() => (Timeline: TimelineData.Build(opened).Warm(), View: RecordView.Detail(opened.Record, opened.Analysis, opened.Lifecycle)));
+        // 요약과 다음 확인(ResultGuide)도 여기서 (M13 노트북 bench: UI 스레드에서 42~58 ms로 상세 첫 프레임의 대부분이었다).
+        // 실패하면 비워 두고 그릴 때 예전처럼 구한다 (ReferenceEquals 폴백, 메모 저장 뒤 다시 열기도 그 길)
+        (TimelineData Timeline, RecordDetailView View, ResultGuideView? Guide, bool GuideOk)? prepared = opened?.Record.Header is null ? null : await Task.Run(() =>
+        {
+            var td = TimelineData.Build(opened).Warm();
+            var view = RecordView.Detail(opened.Record, opened.Analysis, opened.Lifecycle);
+            ResultGuideView? g = null;
+            bool ok = true;
+            try { g = ResultGuide.For(opened.Record, opened.Analysis); } catch (Exception) { ok = false; }
+            return (td, view, g, ok);
+        });
         await TestHolds.RecordsApplyAsync();   // 시험 전용 멈춤 (M10 D3): 읽기를 마치고 작업 표를 놓은 뒤, 화면 반영 직전
         detailArrived++;                       // 열기 완료가 화면 반영 단계에 왔다 (옛 완료 도착 증거)
         DispatcherQueue.TryEnqueue(() =>
         {
             if (Context.IsClosing() || req != requestGen || detailKey != key || mode != Mode.Detail) { detailDiscarded++; return; }   // 옛 요청의 완료는 버린다 (시험이 버려졌음을 확인, G4 M10 1라운드 b3)
             detail = opened;
-            if (prepared is { } p) { timelineData = p.Timeline; detailView = (opened!, p.View); }
+            if (prepared is { } p)
+            {
+                timelineData = p.Timeline; detailView = (opened!, p.View);
+                if (p.GuideOk) { guideFor = opened; guide = p.Guide; }
+            }
             loadError = opened is null ? "기록을 읽지 못했습니다." : null;
             view.ShowAll(EndMs(opened));
             Rerender();
