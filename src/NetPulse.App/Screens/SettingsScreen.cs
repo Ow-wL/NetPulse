@@ -163,7 +163,7 @@ public sealed class SettingsScreen : Screen
 
         // ---- 업데이트 (M13 설계 U4) ----
         var updates = Context.Updates;
-        updateToggle = Toggle("settings.update.check", "새 판 알림 받기", Context.Settings.Current.UpdateOrDefault.Check == true, v => { if (!renderingUpdate) updates?.SetConsent(v); });
+        updateToggle = Toggle("settings.update.check", "새 판 알림 받기", Context.Updates?.Consented == true, v => { if (!renderingUpdate) updates?.SetConsent(v); });
         updateStatus = Fonts.Wrapped("", Typography.Caption, Ui.Brushes.Muted);
         AutomationProperties.SetAutomationId(updateStatus, "settings.update.status");
         updateCheck = new GlassButton(Ui, ButtonKind.Secondary, "settings.update.now", "지금 확인", Icons.Refresh);
@@ -281,7 +281,7 @@ public sealed class SettingsScreen : Screen
     private void RenderUpdate(string? result)
     {
         var u = Context.Settings.Current.UpdateOrDefault;
-        bool on = u.Check == true, enabled = Context.Updates?.Enabled == true;
+        bool on = Context.Updates?.Consented == true, enabled = Context.Updates?.Enabled == true;
         renderingUpdate = true;   // 화면 맞추기로 바뀐 것은 동의 변경이 아니다
         try { if (updateToggle.IsChecked != on) updateToggle.IsChecked = on; } finally { renderingUpdate = false; }
         updateToggle.IsEnabled = enabled;

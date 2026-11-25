@@ -17,10 +17,10 @@ public sealed class M13UpdateTests
     private static bool? Check(JsonElement d) => U(d).GetProperty("check").ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };
     private static string? Found(JsonElement d) => U(d).GetProperty("found").ValueKind == JsonValueKind.String ? U(d).GetProperty("found").GetString() : null;
 
-    /// <summary>시험 피드 폴더: latest.json(GitHub 응답 꼴), SHA256SUMS.txt, 설치 파일(가짜 바이트)</summary>
-    private static string Feed(string version = "1.2.0", bool badHash = false)
+    /// <summary>시험 피드 폴더: latest.json(GitHub 응답 꼴), SHA256SUMS.txt, 설치 파일(가짜 바이트). slow면 설치 파일을 천천히 준다</summary>
+    private static string Feed(string version = "1.2.0", bool badHash = false, bool slow = false)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "clutchlink-feed-" + Guid.NewGuid().ToString("N")[..8]);
+        var folder = Path.Combine(Path.GetTempPath(), "clutchlink-feed-" + (slow ? "slow-" : "") + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
         string name = $"ClutchLink-{version}-setup.exe";
         var bytes = Encoding.ASCII.GetBytes("fake installer " + version);
@@ -181,6 +181,60 @@ public sealed class M13UpdateTests
             AppDriver.WaitFor(() => Logged(app, "updatePage", x => x.GetProperty("dryRun").GetBoolean()), b => b, "페이지 열기(모의)");
             Assert.False(Logged(app, "updateDownload"));
             Assert.False(Directory.Exists(Path.Combine(userData, "updates")) && Directory.EnumerateDirectories(Path.Combine(userData, "updates")).Any());
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+
+    [Fact]
+    public void CancellingADownloadStopsItAndLeavesNoAttemptFolder()
+    {
+        // G4 M13 1라운드 중요 1: 진행 대화상자 [취소] → 받기 멈춤, 늦게 끝난 작업이 다른 대화상자를 닫지 않음, 시도 폴더 지움
+        var userData = AppDriver.NewUserData();
+        var feed = Feed(slow: true);
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            Consented(userData);
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--update-feed", feed);
+            OpenSettings(app);
+            app.Invoke("settings.update.now");
+            app.WaitDiag(Found, f => f == "1.2.0", "새 판 찾음");
+            app.Invoke("settings.update.install");
+            AppDriver.WaitFor(() => app.Exists("dialog.confirm"), b => b, "받기 안내");
+            app.Invoke("dialog.confirm");
+            AppDriver.WaitFor(() => app.Exists("update.progress"), b => b, "진행 대화상자");
+            app.Invoke("dialog.cancel");   // 취소
+            AppDriver.WaitFor(() => Logged(app, "updateDownload", x => x.GetProperty("outcome").GetString() == "failed"), b => b, "받기 멈춤");
+            app.WaitDiag(d => M5Fixtures.Str(d, "update", "phase"), p => p == "idle", "업데이트 쉼");
+            Assert.False(Logged(app, "updateLaunch"));
+            Assert.False(app.Exists("update.fail.retry"));   // 사용자가 취소한 것은 실패 알림이 아니다
+            AppDriver.WaitFor(() => !Directory.Exists(Path.Combine(userData, "updates")) || !Directory.EnumerateDirectories(Path.Combine(userData, "updates")).Any(), b => b, "시도 폴더 지움");
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+
+    [Fact]
+    public void WithoutAMeasurementSetupTheInstallStillOpens()
+    {
+        // G4 M13 1라운드 중요 2: 측정 설정이 없는 첫 실행(NoProfile)도 측정하지 않는 상태라 설치 확인까지 간다 (모의 실행)
+        var userData = AppDriver.NewUserData();
+        var feed = Feed();
+        try
+        {
+            Consented(userData);
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--update-feed", feed);
+            app.WaitDiag(d => M5Fixtures.Str(d, "host"), s => s == "NoProfile", "측정 설정 없음");
+            OpenSettings(app);
+            app.Invoke("settings.update.now");
+            app.WaitDiag(Found, f => f == "1.2.0", "새 판 찾음");
+            app.Invoke("settings.update.install");
+            AppDriver.WaitFor(() => app.Exists("dialog.confirm"), b => b, "받기 안내");
+            app.Invoke("dialog.confirm");
+            AppDriver.WaitFor(() => app.Exists("dialog.confirm") && app.Find("dialog.panel").Current.Name == "설치를 시작할까요?", b => b, "설치 확인");
+            app.Invoke("dialog.confirm");
+            AppDriver.WaitFor(() => Logged(app, "updateLaunch", x => x.TryGetProperty("dryRun", out var dr) && dr.GetBoolean()), b => b, "모의 실행");
             Assert.Equal(0, app.Close());
         }
         finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }

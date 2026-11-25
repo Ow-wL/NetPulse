@@ -218,6 +218,56 @@ public sealed class UpdateClientTests
     }
 
     [Fact]
+    public void CleanupRemovesOnlyOldAttemptFoldersAndNeverFollowsLinks()
+    {
+        // G4 M13 1라운드 차단 3: 앱이 만든 이름(32자 16진수)의 오래된 보통 폴더만, 링크는 따라가지도 지우지도 않는다
+        var root = NewUserData();
+        var elsewhere = NewUserData();
+        try
+        {
+            var updates = Path.Combine(root, UpdateFolder.UpdatesName);
+            var old = Path.Combine(updates, Guid.NewGuid().ToString("N"));
+            var notMine = Path.Combine(updates, "keep-me");
+            Directory.CreateDirectory(old);
+            Directory.CreateDirectory(notMine);
+            File.WriteAllText(Path.Combine(old, "x.exe"), "x");
+            File.WriteAllText(Path.Combine(elsewhere, "victim.txt"), "v");
+            var link = Path.Combine(updates, Guid.NewGuid().ToString("N"));
+            var mk = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{elsewhere}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+            mk.WaitForExit(10000);
+            Assert.Equal(1, UpdateFolder.CleanupOld(root, TimeSpan.Zero, DateTime.UtcNow.AddMinutes(1)));
+            Assert.False(Directory.Exists(old));
+            Assert.True(Directory.Exists(notMine));
+            Assert.True(File.Exists(Path.Combine(elsewhere, "victim.txt")));   // 링크 너머는 그대로
+            Directory.Delete(link);
+
+            // 시도 폴더 지우기는 상위를 쥔 채, 안의 보통 파일만
+            using var a = UpdateFolder.Create(root);
+            using (var f = a.CreateNew("y.bin")) f.WriteByte(1);
+            a.Delete();
+            Assert.False(Directory.Exists(a.FullPath));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+            Directory.Delete(elsewhere, true);
+        }
+    }
+
+    [Fact]
+    public async Task TheGateIsCheckedBeforeEverySendIncludingRedirects()
+    {
+        // G4 M13 1라운드 차단 1: 문이 닫히면 보내지 않는다 (리다이렉트 다음 홉도)
+        int calls = 0;
+        var fake = new FakeHandler(req => req.RequestUri!.Host == "github.com" ? Redirect(Cdn + "x") : Ok("abcd"));
+        using var client = new UpdateClient("1.1.0", fake) { Gate = () => ++calls < 2 };   // 첫 홉만 열린다
+        var ex = await Assert.ThrowsAsync<UpdateDownloadException>(() => client.InstallerAsync(Release(), new MemoryStream(), null, TestContext.Current.CancellationToken));
+        Assert.Equal("state", ex.Kind);
+        Assert.Single(fake.Sent);
+        Assert.Equal(1, client.Sent);
+    }
+
+    [Fact]
     public void OnlyTheExeAtTheInstallersRecordedLocationIsInstalled()
     {
         // 시험용 AppId (실제 설치 정보를 건드리지 않는다)

@@ -165,6 +165,12 @@ public sealed class M5HostTests : IDisposable
         Assert.True(await host.StartAsync());
         Assert.False(host.TryBlockStartsWhileIdle("측정 중"));
         await host.StopAsync();
+
+        // 측정 설정이 없는 첫 실행도 측정하지 않는 상태다 (G4 M13 1라운드 중요 2)
+        var (fresh, _) = NewHost(Load("steady"), userData: dir.Sub("block-noprofile"));
+        Assert.Equal(HostState.NoProfile, fresh.Snapshot.State);
+        Assert.True(fresh.TryBlockStartsWhileIdle("업데이트"));
+        fresh.UnblockStarts();
     }
 
     [Fact]

@@ -29,6 +29,7 @@ public sealed class UpdateRulesTests
     [InlineData("v1.2.3.4", false)]
     [InlineData("v01.2.3", false)]    // 앞 0
     [InlineData("v1.2.3-beta", false)]
+    [InlineData("v1.2.3+build", false)]   // 빌드 정보가 붙은 태그 (G4 1라운드 사소)
     [InlineData("v1.2.x", false)]
     [InlineData("v", false)]
     [InlineData(null, false)]

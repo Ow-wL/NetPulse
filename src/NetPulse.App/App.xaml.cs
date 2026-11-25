@@ -326,8 +326,13 @@ public partial class App : Application
         else if (f.Move is not null) (interrupted, problem) = RecordMoveService.Recover(f, f.Folder ?? world.DefaultRecordFolder);
         if (problem is not null) settings.BlockRecords();
         world.SetRecordFolders(f.Folder, f.Extra);
-        world.SetReadOnlyRecordFolders(settings.Current.Records.Legacy);   // 이전 이름의 기록 위치 (M13 A1-8, 읽기 전용)
-        log.Write("records", new { folder = f.Folder is null ? "default" : "custom", extra = f.Extra.Count, legacy = settings.Current.Records.Legacy.Count, interrupted, problem });
+        // 이전 이름의 기록 위치 (M13 A1-8, 읽기 전용). 지금 쓰기 위치·대체 위치와 실제 경로가 같은 것은 빼고 쓰기 위치로만 둔다:
+        // 이관이 보류된 동안 사용자가 옛 외부 폴더를 저장 위치로 고르면 같은 폴더가 둘로 등록됐다 (G4 M13 1라운드 중요 3)
+        static string Real(string p) { try { return SingleInstance.FinalPath(p) ?? Path.GetFullPath(p); } catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException) { return p; } }
+        var writable = new[] { f.Folder ?? world.DefaultRecordFolder }.Concat(f.Extra).Select(Real).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var legacy = settings.Current.Records.Legacy.Where(l => !writable.Contains(Real(l))).ToArray();
+        world.SetReadOnlyRecordFolders(legacy);
+        log.Write("records", new { folder = f.Folder is null ? "default" : "custom", extra = f.Extra.Count, legacy = legacy.Length, legacyOverlap = settings.Current.Records.Legacy.Count - legacy.Length, interrupted, problem });
         return new RecordStartup(interrupted, problem);
     }
 

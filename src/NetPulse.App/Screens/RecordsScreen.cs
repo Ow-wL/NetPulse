@@ -68,7 +68,7 @@ public sealed class RecordsScreen : Screen
     // ---------------- bench·시험 고리 ----------------
 
     /// <summary>상세가 열려 그려짐.</summary>
-    public bool DetailReady => mode == Mode.Detail && detail is not null && detailComplete && Volatile.Read(ref timelineInFlight) == 0;
+    public bool DetailReady => mode == Mode.Detail && detail is not null && detailComplete && !timelineQueued && Volatile.Read(ref timelineInFlight) == 0;
     /// <summary>비교 표가 그려짐.</summary>
     public bool CompareReady => mode == Mode.Compare && comparison is not null;
     /// <summary>상세 타임라인 조작 (bench).</summary>
@@ -469,6 +469,7 @@ public sealed class RecordsScreen : Screen
         AutomationProperties.SetItemStatus(compareButton, picking ? "picking" : "off");
         content.Children.Clear();
         renderGen++;
+        timelineQueued = false;   // 옛 세대의 타임라인 예약은 버려질 수 있다: 새 패널의 예약이 막히지 않게 (G4 M13 1라운드 중요 4)
         detailComplete = false;
         bool modeChanged = renderedMode is { } rm && rm != mode;
         renderedMode = mode;

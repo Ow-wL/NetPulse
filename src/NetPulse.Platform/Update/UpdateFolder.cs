@@ -58,33 +58,70 @@ public sealed class UpdateFolder : IDisposable
         held.Clear();
     }
 
-    /// <summary>이 시도 폴더를 지운다 (핸들을 놓은 뒤, 재분석 지점은 따라가지 않는다)</summary>
+    /// <summary>
+    /// 이 시도 폴더를 지운다 (G4 M13 1라운드 차단 3): 사용자 폴더·<c>updates</c> 핸들은 쥔 채(바꿔치기 막음) 시도 폴더 안의 보통 파일만 지우고
+    /// 시도 폴더를 지운다. 재분석 지점·하위 폴더는 따라가지도 지우지도 않는다 (앱은 시도 폴더 안에 그런 것을 만들지 않는다).
+    /// </summary>
     public void Delete()
     {
-        Dispose();
-        DeleteTree(FullPath);
+        try
+        {
+            if (held.Count == 3) { held[2].Dispose(); held.RemoveAt(2); }
+            DeleteAttempt(FullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        finally { Dispose(); }
     }
 
     /// <summary>
-    /// <c>updates</c> 아래에서 <paramref name="olderThan"/>보다 오래된 시도 폴더를 지운다 (설계 U4 4절 10). 재분석 지점은 지우지도 따라가지도 않는다.
+    /// <c>updates</c> 아래에서 <paramref name="olderThan"/>보다 오래된 시도 폴더를 지운다 (설계 U4 4절 10, G4 M13 1라운드 차단 3).
+    /// 만들 때와 같이 사용자 폴더·<c>updates</c>를 링크를 따라가지 않고 쥔 뒤에만 정리하고(경로에 링크가 있으면 아무것도 지우지 않음),
+    /// 앱이 만든 이름(32자 16진수)의 보통 폴더만 지운다.
     /// </summary>
     public static int CleanupOld(string userData, TimeSpan olderThan, DateTime nowUtc)
     {
-        var updates = Path.Combine(Path.GetFullPath(userData), UpdatesName);
-        if (!Directory.Exists(updates) || IsReparse(updates)) return 0;
+        var root = Path.GetFullPath(userData);
+        var updates = Path.Combine(root, UpdatesName);
+        if (!Directory.Exists(updates)) return 0;
+        using var holder = new UpdateFolder(updates);
+        try
+        {
+            holder.Hold(root, create: false);
+            holder.Hold(updates, create: false);
+        }
+        catch (IOException) { return 0; }
         int removed = 0;
         foreach (var dir in Directory.EnumerateDirectories(updates))
         {
+            var name = Path.GetFileName(dir);
+            if (name.Length != 32 || !name.All(Uri.IsHexDigit)) continue;
             try
             {
-                if (IsReparse(dir)) continue;
-                if (nowUtc - Directory.GetCreationTimeUtc(dir) < olderThan) continue;
-                DeleteTree(dir);
+                if (IsReparse(dir) || nowUtc - Directory.GetCreationTimeUtc(dir) < olderThan) continue;
+                DeleteAttempt(dir);
                 removed++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return removed;
+    }
+
+    /// <summary>시도 폴더 하나: 링크를 따라가지 않고 쥔 채 그 안의 보통 파일만 지우고, 핸들을 놓은 뒤 빈 폴더를 지운다 (남은 것이 있으면 그대로 둔다).</summary>
+    private static void DeleteAttempt(string dir)
+    {
+        using (var guard = new UpdateFolder(dir))
+        {
+            try { guard.Hold(dir, create: false); }
+            catch (IOException) { return; }   // 링크이거나 열 수 없음: 건드리지 않는다
+            foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+            {
+                var attrs = File.GetAttributes(entry);
+                if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) continue;
+                File.SetAttributes(entry, FileAttributes.Normal);
+                File.Delete(entry);
+            }
+        }
+        Directory.Delete(dir, recursive: false);   // 비어 있지 않으면 실패 (링크로 바뀌었어도 링크만 지워지고 따라가지 않는다)
     }
 
     private void Hold(string path, bool create, bool mustBeNew = false)
@@ -123,15 +160,7 @@ public sealed class UpdateFolder : IDisposable
 
     private static bool IsReparse(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 
-    /// <summary>재분석 지점은 그 항목(링크)만 지우고 따라가지 않는다</summary>
-    private static void DeleteTree(string path)
-    {
-        if (!Directory.Exists(path)) return;
-        if (IsReparse(path)) { Directory.Delete(path, recursive: false); return; }
-        foreach (var f in Directory.EnumerateFiles(path)) { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); }
-        foreach (var d in Directory.EnumerateDirectories(path)) DeleteTree(d);
-        Directory.Delete(path, recursive: false);
-    }
+
 
     private const uint FileListDirectory = 0x0001, FileReadAttributes = 0x0080;
     private const uint FileShareRead = 0x1, FileShareWrite = 0x2;

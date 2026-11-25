@@ -49,7 +49,7 @@ public readonly record struct ReleaseVersion(int Major, int Minor, int Patch) : 
 {
     /// <summary><c>v1.2.3</c> 꼴의 태그만.</summary>
     public static ReleaseVersion? ParseTag(string? tag) =>
-        tag is { Length: > 1 } && tag[0] == 'v' ? Parse(tag[1..]) : null;
+        tag is { Length: > 1 } && tag[0] == 'v' && !tag.Contains('+') ? Parse(tag[1..]) : null;   // 빌드 정보(+...)가 붙은 태그는 받지 않는다 (G4 M13 1라운드 사소)
 
     /// <summary><c>1.2.3</c> (앱 버전 글처럼 <c>+</c> 뒤가 붙어 있으면 그 앞만).</summary>
     public static ReleaseVersion? Parse(string? text)

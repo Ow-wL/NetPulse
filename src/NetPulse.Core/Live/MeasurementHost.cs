@@ -164,7 +164,7 @@ public sealed class MeasurementHost : IAsyncDisposable
     {
         lock (gate)
         {
-            if (state != HostState.Idle || startsBlocked) return false;
+            if (state is not (HostState.Idle or HostState.NoProfile) || startsBlocked) return false;   // 측정 설정이 없는 것도 측정하지 않는 상태 (G4 M13 1라운드 중요 2)
             startsBlocked = true;
             blockReason = reason;
             return true;
