@@ -140,7 +140,7 @@ try {
     $sums = @($names.zip, $names.exe, $names.setup | ForEach-Object { "$((Get-Sha256Text (Join-Path $releaseDir $_)).ToLowerInvariant())  $_" })
     [IO.File]::WriteAllText((Join-Path $releaseDir $names.sums), (($sums -join "`n") + "`n"), $utf8)
     foreach ($k in (Find-BannedInZip $zipPath $banned)) { $scanHits.Add("zip:$k") }
-    if ($scanHits.Count -gt 0) { throw "배포 zip에 이 PC의 경로·이름이 있습니다 ($($scanHits.Count)건)" }
+    if ($scanHits.Count -gt 0) { throw "배포 zip에 이 PC의 경로·이름이 있습니다 ($($scanHits.Count)건, 종류: $(($scanHits | Sort-Object -Unique) -join ', '))" }   # 값이 아니라 종류만 (위 실행 파일 검사와 같게)
     $info = [ordered]@{
         version        = $version
         sourceCommit   = $sha
