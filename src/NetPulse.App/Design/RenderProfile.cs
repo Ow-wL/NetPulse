@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using NetPulse.Design.Tokens;
 
 namespace NetPulse.App.Design;
