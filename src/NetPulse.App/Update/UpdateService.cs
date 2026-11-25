@@ -102,6 +102,7 @@ public sealed class UpdateService : IDisposable
     private readonly string userData;
     private readonly ReleaseVersion current;
     private readonly IUpdateFeed? feed;
+    private readonly bool installed;   // 설치판이면 앱 안에서 받아 설치, 포터블이면 안내만 (사용자 결정 2026-11-26)
     private readonly DispatcherQueueTimer timer;
     private readonly HashSet<string> notifiedThisRun = [];
     private CancellationTokenSource? work;
@@ -113,8 +114,11 @@ public sealed class UpdateService : IDisposable
 
     private const string LaunchReason = "업데이트 설치 프로그램을 여는 중입니다.";
 
+    /// <summary>포터블 안내 (설치하지 않음)</summary>
+    public const string PortableNote = "설치 없이 쓰는 포터블 판이라 앱 안에서는 설치하지 않습니다. [바뀐 것 보기]에서 새 zip이나 exe를 받아 바꿔 쓰세요.";
+
     internal UpdateService(Ui ui, MeasurementHost host, SettingsStore settings, AppLog log, ToastHost toasts, DialogHost dialog, DispatcherQueue dispatcher,
-        Func<bool> closing, Action beginClose, Action queueDiag, string userData, string appVersion, IUpdateFeed? feed)
+        Func<bool> closing, Action beginClose, Action queueDiag, string userData, string appVersion, IUpdateFeed? feed, bool installed)
     {
         this.ui = ui;
         this.host = host;
@@ -129,6 +133,7 @@ public sealed class UpdateService : IDisposable
         this.userData = userData;
         current = ReleaseVersion.Parse(appVersion) ?? new ReleaseVersion(0, 0, 0);
         this.feed = feed;
+        this.installed = installed;
         timer = dispatcher.CreateTimer();
         timer.IsRepeating = false;
         timer.Tick += (_, _) => AutoCheck();
@@ -144,8 +149,13 @@ public sealed class UpdateService : IDisposable
         IUpdateFeed? feed = options.Update == false ? null
             : options.UpdateFeed is { } folder ? new LocalFeed(folder)
             : new GitHubFeed(new UpdateClient(version));
-        return new UpdateService(ui, host, settings, log, toasts, dialog, dispatcher, closing, beginClose, queueDiag, options.UserData, version, feed);
+        // 설치판 판별 (설계 U4 4절 2): 설치기의 제거 정보 InstallLocation과 지금 실행 파일이 같을 때만. 시험 피드는 --update-install-kind로 정한다
+        bool installed = options.UpdateFeed is not null ? options.UpdateInstalled ?? true : InstallKind.IsInstalled();
+        return new UpdateService(ui, host, settings, log, toasts, dialog, dispatcher, closing, beginClose, queueDiag, options.UserData, version, feed, installed);
     }
+
+    /// <summary>설치판인가 (포터블이면 새 판을 알리기만 하고 앱 안에서 설치하지 않는다)</summary>
+    public bool Installed => installed;
 
     /// <summary>이번 실행에서 접속할 수 있는가 (<c>--update off</c>가 아님)</summary>
     public bool Enabled => feed is not null;
@@ -286,10 +296,11 @@ public sealed class UpdateService : IDisposable
     {
         if (!notifiedThisRun.Add(f.Version)) return;
         var actions = new List<ToastAction>();
-        if (f.Ready) actions.Add(new ToastAction("update.notice.install", "업데이트", () => _ = UpdateAsync(null)));
+        if (f.Ready && installed) actions.Add(new ToastAction("update.notice.install", "업데이트", () => _ = UpdateAsync(null)));
         actions.Add(new ToastAction("update.notice.page", "바뀐 것 보기", () => _ = OpenPageAsync()));
         actions.Add(new ToastAction("update.notice.skip", "이 판 건너뛰기", () => Skip(f.Version)));
-        toasts.Show(ToastKind.Info, $"ClutchLink {f.Version}이 나왔습니다", f.Ready ? "지금 업데이트하거나 나중에 설정에서 받을 수 있습니다." : "설치 파일이 아직 올라오지 않았습니다. 바뀐 것은 먼저 볼 수 있습니다.", actions: actions);
+        string body = !installed ? PortableNote : f.Ready ? "지금 업데이트하거나 나중에 설정에서 받을 수 있습니다." : "설치 파일이 아직 올라오지 않았습니다. 바뀐 것은 먼저 볼 수 있습니다.";
+        toasts.Show(ToastKind.Info, $"ClutchLink {f.Version}이 나왔습니다", body, actions: actions);
         log.Write("updateNotice", new { version = f.Version, ready = f.Ready });
         queueDiag();
     }
@@ -348,12 +359,13 @@ public sealed class UpdateService : IDisposable
     /// <summary>[업데이트] (설계 U4 4절).</summary>
     public async Task UpdateAsync(Control? opener)
     {
+        if (!installed) { toasts.Show(ToastKind.Info, "포터블 판은 안내만 합니다", PortableNote); return; }   // 사용자 결정 "포터블은 안내만"
         var r = await ConfirmAsync();
         if (r is null || closing()) return;
         if (!r.Ready) { toasts.Show(ToastKind.Info, "아직 받을 수 없습니다", "설치 파일이 아직 올라오지 않았습니다."); return; }
         string size = r.InstallerBytes is long b ? Math.Max(1, (int)Math.Round(b / 1048576.0)).ToString(CultureInfo.InvariantCulture) : "?";
         if (!await AskAsync(opener, "업데이트를 받을까요?",
-            $"설치 프로그램을 받아 엽니다 (약 {size} MB). 무설치 파일을 쓰고 있다면 그 파일은 그대로 남고, 기록·설정은 설치판으로 이어집니다.", "받기", "취소")) return;
+            $"설치 프로그램을 받아 엽니다 (약 {size} MB). 기록과 설정은 그대로 이어집니다.", "받기", "취소")) return;
         if (!Consented || !Idle || phase != "idle") return;
 
         int mySeq = ++seq;
@@ -494,7 +506,7 @@ public sealed class UpdateService : IDisposable
     public object Diag() => new
     {
         enabled = Enabled, check = Prefs.Check, found = Prefs.Found?.Version, ready = Prefs.Found?.Ready, skipped = Prefs.Skipped,
-        phase, requests, lastOutcome, local = feed?.Local,
+        phase, requests, lastOutcome, local = feed?.Local, installed,
     };
 
     private static DateTimeOffset? Time(string? s) =>

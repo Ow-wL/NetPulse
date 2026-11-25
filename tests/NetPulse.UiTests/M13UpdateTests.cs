@@ -159,6 +159,34 @@ public sealed class M13UpdateTests
     }
 
     [Fact]
+    public void APortableCopyIsOnlyToldAboutTheNewRelease()
+    {
+        // 사용자 결정 2026-11-26 "포터블은 안내만": 받거나 설치하지 않고 알림과 릴리스 페이지만
+        var userData = AppDriver.NewUserData();
+        var feed = Feed();
+        try
+        {
+            M5Fixtures.SaveProfile(userData, "steady");
+            Consented(userData);
+            using var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--update-feed", feed, "--update-install-kind", "portable");
+            OpenSettings(app);
+            app.Invoke("settings.update.now");
+            app.WaitDiag(Found, f => f == "1.2.0", "새 판 찾음");
+            AppDriver.WaitFor(() => app.Exists("update.notice.page"), b => b, "알림");
+            Assert.False(app.Exists("update.notice.install"));
+            Assert.False(app.Diag().GetProperty("update").GetProperty("installed").GetBoolean());
+            Assert.Contains("포터블", app.Text("settings.update.status"));
+            Assert.False(app.Exists("settings.update.install"));   // [업데이트] 단추 없음 (접힌 요소는 자동화 트리에 없다)
+            app.Invoke("update.notice.page");
+            AppDriver.WaitFor(() => Logged(app, "updatePage", x => x.GetProperty("dryRun").GetBoolean()), b => b, "페이지 열기(모의)");
+            Assert.False(Logged(app, "updateDownload"));
+            Assert.False(Directory.Exists(Path.Combine(userData, "updates")) && Directory.EnumerateDirectories(Path.Combine(userData, "updates")).Any());
+            Assert.Equal(0, app.Close());
+        }
+        finally { AppDriver.DeleteUserData(userData); Directory.Delete(feed, true); }
+    }
+
+    [Fact]
     public void AHashMismatchFailsAndKeepsTheApp()
     {
         var userData = AppDriver.NewUserData();

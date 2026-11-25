@@ -217,6 +217,30 @@ public sealed class UpdateClientTests
         }
     }
 
+    [Fact]
+    public void OnlyTheExeAtTheInstallersRecordedLocationIsInstalled()
+    {
+        // 시험용 AppId (실제 설치 정보를 건드리지 않는다)
+        string guid = Guid.NewGuid().ToString().ToUpperInvariant();
+        var root = NewUserData();
+        try
+        {
+            var exe = Path.Combine(root, "ClutchLink.exe");
+            Assert.False(InstallKind.IsInstalled(exe, guid));   // 제거 정보 없음 = 포터블
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(InstallKind.UninstallKey(guid)))
+                key.SetValue("InstallLocation", root + Path.DirectorySeparatorChar);   // Inno는 끝에 역슬래시를 붙인다
+            Assert.True(InstallKind.IsInstalled(exe, guid));
+            Assert.True(InstallKind.IsInstalled(exe.ToUpperInvariant(), guid));
+            Assert.False(InstallKind.IsInstalled(Path.Combine(root, "sub", "ClutchLink.exe"), guid));   // 다른 폴더의 같은 이름 = 포터블
+            Assert.False(InstallKind.IsInstalled(Path.Combine(root, "ClutchLink-1.1.0-win-x64.exe"), guid));   // 배포 이름 그대로 쓰는 단일 exe
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(InstallKind.UninstallKey(guid), throwOnMissingSubKey: false);
+            Directory.Delete(root, true);
+        }
+    }
+
     /// <summary>길이를 모르는 스트림 (길이 머리 없이 흘러오는 본문 흉내)</summary>
     private sealed class UnknownLengthStream(long total) : Stream
     {

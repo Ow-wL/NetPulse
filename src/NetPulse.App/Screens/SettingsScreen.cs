@@ -288,13 +288,14 @@ public sealed class SettingsScreen : Screen
         updateCheck.IsEnabled = enabled && on;
         var current = NetPulse.Core.Update.ReleaseVersion.Parse(AppInfo.Current.Version);
         bool newer = u.Found is { } f && NetPulse.Core.Update.ReleaseVersion.Parse(f.Version) is { } v && current is { } c && v > c;
-        updateInstall.Visibility = newer && u.Found!.Ready ? Visibility.Visible : Visibility.Collapsed;
+        bool installed = Context.Updates?.Installed == true;
+        updateInstall.Visibility = newer && u.Found!.Ready && installed ? Visibility.Visible : Visibility.Collapsed;
         updateInstall.IsEnabled = enabled && on;
         string last = u.LastCheckAt is { } t && DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at)
             ? $"마지막 확인 {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "아직 확인하지 않았습니다";
         string state = !enabled ? "이번 실행에서는 업데이트 확인이 꺼져 있습니다."
             : !on ? "새 판 알림이 꺼져 있어 확인하지 않습니다."
-            : newer ? $"ClutchLink {u.Found!.Version}이 나왔습니다." + (u.Found.Ready ? "" : " 설치 파일은 아직 올라오지 않았습니다.")
+            : newer ? $"ClutchLink {u.Found!.Version}이 나왔습니다." + (!installed ? " " + NetPulse.App.Update.UpdateService.PortableNote : u.Found.Ready ? "" : " 설치 파일은 아직 올라오지 않았습니다.")
             : "지금 쓰는 판이 최신입니다.";
         updateStatus.Text = (result ?? state) + " · " + last;
         AutomationProperties.SetName(updateStatus, updateStatus.Text);

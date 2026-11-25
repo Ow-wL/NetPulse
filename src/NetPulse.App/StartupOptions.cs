@@ -111,6 +111,9 @@ public sealed record StartupOptions
     /// 시험 전용 (설계 U4 5절): GitHub 대신 이 폴더의 <c>latest.json</c>·자산 파일을 읽는다. 시험 주입 조건에서만 받고, 켜지면 설치기 실행은 늘 모의 실행이다.
     /// </summary>
     public string? UpdateFeed { get; init; }
+
+    /// <summary>시험 전용 (설계 U4 4절 2): 설치판·포터블 판별을 이 값으로 (installed|portable). <c>--update-feed</c>와 함께만.</summary>
+    public bool? UpdateInstalled { get; init; }
     public bool? Aurora { get; init; }
     public bool Problem { get; init; }
     public string? Section { get; init; }
@@ -177,6 +180,7 @@ public sealed record StartupOptions
                 "--guide" => o with { Guide = OnOff(Next()) },
                 "--update" => o with { Update = OnOff(Next()) },
                 "--update-feed" => o with { UpdateFeed = Next() },
+                "--update-install-kind" => o with { UpdateInstalled = Next() switch { "installed" => true, "portable" => false, var v => throw new ArgumentException($"installed 또는 portable: {v}") } },
                 "--text-size" => o with { TextSize = TextSizes.Parse(Next()) ?? throw new ArgumentException("--text-size는 normal, large, larger 중 하나") },
                 "--theme" => o with
                 {
@@ -218,6 +222,7 @@ public sealed record StartupOptions
         if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout || o.LegacyData is not null || o.HelpDryRun || o.HelpMissing || o.UpdateFeed is not null) && !o.TestInjectionAllowed)
             throw new ArgumentException("시험 주입 인수는 --demo와 --user-data를 함께 줄 때만 받습니다.");
         if (o.TestFinishBeforeLayout && !o.Start) throw new ArgumentException("--test-finish-before-layout은 --start와 함께만 받습니다.");
+        if (o.UpdateInstalled is not null && o.UpdateFeed is null) throw new ArgumentException("--update-install-kind는 --update-feed와 함께만 받습니다.");
         if (o.LiveBalloonTest && (o.Demo is not null || Environment.GetEnvironmentVariable("NETPULSE_LIVE") != "1"))
             throw new ArgumentException("--live-balloon-test는 실측(데모 아님)이고 NETPULSE_LIVE=1일 때만 받습니다.");
         if (o.UiScale is < 1 or > 3) throw new ArgumentException("--ui-scale은 1~3");
