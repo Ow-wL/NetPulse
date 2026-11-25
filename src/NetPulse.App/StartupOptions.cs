@@ -100,6 +100,17 @@ public sealed record StartupOptions
     /// UI 시험은 기존 장면이 가이드에 가리지 않게 off로 띄우고, 가이드 시험만 on 또는 인수 없이 띄운다.
     /// </summary>
     public bool? Guide { get; init; }
+
+    /// <summary>
+    /// 업데이트 확인 (M13 설계 U4 5절): off면 이번 실행은 접속하지 않고 동의도 묻지 않는다 (저장된 동의는 바꾸지 않음). UI 시험 기본은 off.
+    /// on은 아무것도 바꾸지 않는다 (저장된 동의를 따른다).
+    /// </summary>
+    public bool? Update { get; init; }
+
+    /// <summary>
+    /// 시험 전용 (설계 U4 5절): GitHub 대신 이 폴더의 <c>latest.json</c>·자산 파일을 읽는다. 시험 주입 조건에서만 받고, 켜지면 설치기 실행은 늘 모의 실행이다.
+    /// </summary>
+    public string? UpdateFeed { get; init; }
     public bool? Aurora { get; init; }
     public bool Problem { get; init; }
     public string? Section { get; init; }
@@ -164,6 +175,8 @@ public sealed record StartupOptions
                 "--pick-folder" => o with { PickFolder = Next() },
                 "--move-fail" => o with { MoveFail = Next() is var mf && (mf == "cross" || mf == "hold" || mf == "hold-long" || mf.StartsWith("copy:", StringComparison.Ordinal) || mf.StartsWith("delete:", StringComparison.Ordinal) || mf.StartsWith("kill-after:", StringComparison.Ordinal)) ? mf : throw new ArgumentException("copy:<id>, delete:<id>, kill-after:<n>, cross 중 하나") },
                 "--guide" => o with { Guide = OnOff(Next()) },
+                "--update" => o with { Update = OnOff(Next()) },
+                "--update-feed" => o with { UpdateFeed = Next() },
                 "--text-size" => o with { TextSize = TextSizes.Parse(Next()) ?? throw new ArgumentException("--text-size는 normal, large, larger 중 하나") },
                 "--theme" => o with
                 {
@@ -202,7 +215,7 @@ public sealed record StartupOptions
             };
         }
         // 시험 주입은 데모 + 명시한 사용자 폴더가 둘 다 있어야 시작한다 (하나라도 없으면 거절, M10 설계 D3)
-        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout || o.LegacyData is not null || o.HelpDryRun || o.HelpMissing) && !o.TestInjectionAllowed)
+        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout || o.LegacyData is not null || o.HelpDryRun || o.HelpMissing || o.UpdateFeed is not null) && !o.TestInjectionAllowed)
             throw new ArgumentException("시험 주입 인수는 --demo와 --user-data를 함께 줄 때만 받습니다.");
         if (o.TestFinishBeforeLayout && !o.Start) throw new ArgumentException("--test-finish-before-layout은 --start와 함께만 받습니다.");
         if (o.LiveBalloonTest && (o.Demo is not null || Environment.GetEnvironmentVariable("NETPULSE_LIVE") != "1"))

@@ -21,7 +21,12 @@ public sealed class SettingsScreen : Screen
     private enum RecordsState { Normal, Invalid, Busy, Moving, Done, Leftover, Partial, Stopped, Failed, Conflict, Interrupted, JournalProblem }
 
     private readonly PageHeader header;
-    private readonly GroupPanel appearance, resident, records, diagnosis, measurement, about;
+    private readonly GroupPanel appearance, resident, records, diagnosis, measurement, update, about;
+    // 업데이트 카드 (M13 설계 U4 2절)
+    private readonly SettingToggle updateToggle;
+    private bool renderingUpdate;
+    private readonly TextBlock updateStatus;
+    private readonly GlassButton updateCheck, updateInstall;
     private readonly StackPanel stack = new() { Spacing = Space.S5 };
     private readonly SettingToggle closeToTray, notifyDropout, notifyRecovered, notifyFinished;
     private readonly TextBlock residentNote;
@@ -156,6 +161,32 @@ public sealed class SettingsScreen : Screen
         (measurement, var measurementBody) = ScreenParts.Card(Ui, "settings.measurement", "측정", null);
         measurementBody.Set(Stack(Fonts.Wrapped("측정 대상, 측정 방식(Ping·TCP), 측정 시간, 예상 연결을 바꿉니다.", Typography.Body, Ui.Brushes.Muted), open));
 
+        // ---- 업데이트 (M13 설계 U4) ----
+        var updates = Context.Updates;
+        updateToggle = Toggle("settings.update.check", "새 판 알림 받기", Context.Settings.Current.UpdateOrDefault.Check == true, v => { if (!renderingUpdate) updates?.SetConsent(v); });
+        updateStatus = Fonts.Wrapped("", Typography.Caption, Ui.Brushes.Muted);
+        AutomationProperties.SetAutomationId(updateStatus, "settings.update.status");
+        updateCheck = new GlassButton(Ui, ButtonKind.Secondary, "settings.update.now", "지금 확인", Icons.Refresh);
+        updateInstall = new GlassButton(Ui, ButtonKind.Primary, "settings.update.install", "업데이트");
+        updateCheck.Click += async (_, _) =>
+        {
+            if (updates is null) return;
+            updateCheck.IsEnabled = false;   // 확인은 한 번에 하나
+            updateStatus.Text = "확인하는 중…";
+            var text = await updates.CheckNowAsync();
+            if (Context.IsClosing()) return;
+            updateCheck.IsEnabled = true;
+            RenderUpdate(text);
+        };
+        updateInstall.Click += (_, _) => _ = updates?.UpdateAsync(updateInstall);
+        var updateButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S3 };
+        updateButtons.Children.Add(updateCheck);
+        updateButtons.Children.Add(updateInstall);
+        (update, var updateBody) = ScreenParts.Card(Ui, "settings.update", "업데이트", null);
+        updateBody.Set(Stack(About("settings.update.about", NetPulse.App.Update.UpdateConsent.Message), updateToggle, updateButtons, updateStatus));
+        if (updates is not null) updates.Changed += () => DispatcherQueue.TryEnqueue(() => { if (!Context.IsClosing()) RenderUpdate(null); });
+        RenderUpdate(null);
+
         // ---- 정보 (M10 A1·A3) ----
         var info = AppInfo.Current;
         // 데모는 빌드 줄을 고정한다 (캡처가 커밋마다 바뀌지 않게). 시험 전용 --fake-version이면 그 값대로 (빌드 모름 장면)
@@ -193,7 +224,7 @@ public sealed class SettingsScreen : Screen
         aboutButtons.Children.Add(guideAgain);
         aboutBody.Set(Stack(chips, Fonts.Wrapped("Copyright (c) 2026 Ow-wL. 함께 들어 있는 구성요소의 조건은 라이선스와 고지에서 볼 수 있습니다.", Typography.Caption, Ui.Brushes.Muted), aboutButtons));
 
-        foreach (var card in new UIElement[] { appearance, resident, records, diagnosis, measurement, about }) stack.Children.Add(card);
+        foreach (var card in new UIElement[] { appearance, resident, records, diagnosis, measurement, update, about }) stack.Children.Add(card);
         var scroll = new ScrollViewer { Content = stack, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, Space.S3, Space.S5) };
         AutomationProperties.SetAutomationId(scroll, "settings.scroll");
         Grid.SetRow(scroll, 1);
@@ -204,7 +235,7 @@ public sealed class SettingsScreen : Screen
         RenderRecords();
     }
 
-    public override IReadOnlyList<UIElement> Parts => [header, appearance, resident, records, diagnosis, measurement, about];
+    public override IReadOnlyList<UIElement> Parts => [header, appearance, resident, records, diagnosis, measurement, update, about];
 
     public override void Render(HostSnapshot snapshot) => RenderRecords();
 
@@ -244,6 +275,29 @@ public sealed class SettingsScreen : Screen
         var t = Fonts.Wrapped(text, Typography.Caption, Ui.Brushes.Muted);
         AutomationProperties.SetAutomationId(t, id);
         return t;
+    }
+
+    /// <summary>업데이트 카드 글·단추 (동의·찾은 판·마지막 확인). <paramref name="result"/>가 있으면 [지금 확인]의 결과를 먼저 보인다.</summary>
+    private void RenderUpdate(string? result)
+    {
+        var u = Context.Settings.Current.UpdateOrDefault;
+        bool on = u.Check == true, enabled = Context.Updates?.Enabled == true;
+        renderingUpdate = true;   // 화면 맞추기로 바뀐 것은 동의 변경이 아니다
+        try { if (updateToggle.IsChecked != on) updateToggle.IsChecked = on; } finally { renderingUpdate = false; }
+        updateToggle.IsEnabled = enabled;
+        updateCheck.IsEnabled = enabled && on;
+        var current = NetPulse.Core.Update.ReleaseVersion.Parse(AppInfo.Current.Version);
+        bool newer = u.Found is { } f && NetPulse.Core.Update.ReleaseVersion.Parse(f.Version) is { } v && current is { } c && v > c;
+        updateInstall.Visibility = newer && u.Found!.Ready ? Visibility.Visible : Visibility.Collapsed;
+        updateInstall.IsEnabled = enabled && on;
+        string last = u.LastCheckAt is { } t && DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at)
+            ? $"마지막 확인 {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "아직 확인하지 않았습니다";
+        string state = !enabled ? "이번 실행에서는 업데이트 확인이 꺼져 있습니다."
+            : !on ? "새 판 알림이 꺼져 있어 확인하지 않습니다."
+            : newer ? $"ClutchLink {u.Found!.Version}이 나왔습니다." + (u.Found.Ready ? "" : " 설치 파일은 아직 올라오지 않았습니다.")
+            : "지금 쓰는 판이 최신입니다.";
+        updateStatus.Text = (result ?? state) + " · " + last;
+        AutomationProperties.SetName(updateStatus, updateStatus.Text);
     }
 
     private SettingToggle Toggle(string id, string label, bool value, Action<bool> set)

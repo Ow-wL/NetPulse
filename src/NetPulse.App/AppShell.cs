@@ -42,6 +42,7 @@ public sealed partial class AppShell : Window
     private readonly DialogHost dialog;
     private readonly Button helpButton;
     private ScreenContext? screenContext;   // 진단 값에서 초기 가이드 상태를 읽는다 (M13 설계 E)
+    private Update.UpdateService? updates;   // M13 설계 U4
     private string? helpLast;   // 도움말 단추의 마지막 결과 (file, dry-run, fallback-missing, fallback-failed) — 진단 값
 
     /// <summary>
@@ -134,12 +135,13 @@ public sealed partial class AppShell : Window
             holdRelease.Click += (_, _) => TestHolds.ReleaseAll();
         }
 
+        updates = Update.UpdateService.Create(ui, options, host, settings, log, toasts, dialog, DispatcherQueue, () => closing, BeginClose, QueueDiag);
         var context = new ScreenContext
         {
             Ui = ui, Host = host, Recent = recent, Toasts = toasts, Dialog = dialog, Options = options, Log = log,
             Diagnosis = diagnosis, Navigate = Navigate, QueueDiag = QueueDiag, SetRevealOrigin = SetRevealOrigin, IsClosing = () => closing,
             Memos = memos, OpenRecord = OpenRecord, OpenReport = OpenReport, OpenCompare = OpenCompare, WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this),
-            Settings = settings, Resident = services, TrayAvailable = () => TrayAvailable,
+            Settings = settings, Resident = services, TrayAvailable = () => TrayAvailable, Updates = updates,
         };
         screenContext = context;
         screens.Register("home", () => new HomeScreen(context));
@@ -192,6 +194,7 @@ public sealed partial class AppShell : Window
             _ = recent.RefreshAsync(host.RunningId);
             _ = Task.Run(diagnosis.LoadRecent);
             StartScreen();
+            updates.Start();   // 첫 자동 확인은 30초 뒤, 동의했을 때만 (M13 설계 U4)
             // 시험 --test-finish-before-layout: 측정 화면은 미리 배치하지 않는다 (끝난 스냅숏을 배치 전에 받게, M12 설계 A)
             var prepare = options.TestFinishBeforeLayout ? new[] { "home", "diagnose", "records", "report" } : new[] { "home", "measure", "diagnose", "records", "report" };
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => { if (!closing) foreach (var id in prepare) screens.Prepare(id); });   // 진단도 미리 (M6 bench diag-enter 40 ms대), 기록도 (M7 bench records-enter 50 ms대), 리포트도 (M8 bench report-enter 64 ms 한 번)
@@ -430,6 +433,7 @@ public sealed partial class AppShell : Window
             instance?.MarkClosing();   // 두 번째 실행의 요청에는 closing으로 답한다 (A5)
             host.BlockStarts();
             runTimer?.Stop();
+            updates?.Dispose();   // 업데이트 확인·받기를 멈춘다 (M13 설계 U4)
             // 기록을 옮기는 중이면 멈춤을 보낸다: 지금 기록 하나를 끝내거나 되돌리고 멈춘다 (M9 설계 A1 표). 아래에서 독점이 풀리기를 기다린다
             if (screens.Prepared("settings") is SettingsScreen settingsScreen) settingsScreen.StopMove();
             // 종료를 시작하면 화면의 프레임 구독·쌓인 프레임 작업부터 끊는다 (M7 이월 4, M9 설계 C2)

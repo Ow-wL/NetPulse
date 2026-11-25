@@ -54,6 +54,7 @@ public sealed partial class AppShell
             recent = new { listed = recent.Listed, items = recent.Items.Select(i => new { i.Entry.Id, i.Analyzing, grade = i.Grade?.ToString(), i.Outages, i.Error, life = i.Entry.Lifecycle.ToString() }) },
             help = helpLast,   // M13 설계 F
             guide = screenContext is { } sc ? NetPulse.App.Screens.FirstGuide.Diag(sc) : null,   // M13 설계 E
+            update = updates?.Diag(),   // M13 설계 U4
             screenDiag = screens.Current?.Diag(),
             settle = SettleDiag(),
             outage =observation.Current != NetPulse.Core.Presentation.ObservationKind.None,

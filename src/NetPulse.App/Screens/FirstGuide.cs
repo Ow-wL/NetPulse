@@ -46,6 +46,8 @@ public static class FirstGuide
     /// <summary>필요하면 한 번 연다 (본 적 없음, 이번 실행에서 아직 안 띄움, 다른 대화상자 없음, 실행 인수가 막지 않음).</summary>
     public static void ShowIfNeeded(ScreenContext c, Control? opener)
     {
+        // 새 판 알림 동의를 먼저 묻는다 (M13 설계 U4 2절). 닫히면 가이드를 이어서 띄운다
+        if (NetPulse.App.Update.UpdateConsent.AskIfNeeded(c, opener, () => ShowIfNeeded(c, opener))) return;
         if (shownThisRun || c.Dialog.IsOpen) return;
         bool want = c.Options.Guide ?? !c.Settings.Current.GuideOrDefault.Seen;
         if (!want) return;

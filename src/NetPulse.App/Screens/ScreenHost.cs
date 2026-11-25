@@ -45,6 +45,8 @@ public sealed class ScreenContext
     public required Action<FrameworkElement?> SetRevealOrigin { get; init; }
     /// <summary>창을 닫는 중 (그 뒤 큐에서 도는 작업은 화면 요소를 건드리지 않는다: 닫힌 뒤 요소를 읽으면 앱이 죽었다).</summary>
     public required Func<bool> IsClosing { get; init; }
+    /// <summary>업데이트 알림과 설치 (M13 설계 U4). 시험 등에서 없을 수 있다.</summary>
+    public NetPulse.App.Update.UpdateService? Updates { get; init; }
     public DateTimeOffset Now => Host.World.Now;
 }
 
