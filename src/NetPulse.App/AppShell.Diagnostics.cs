@@ -469,7 +469,10 @@ public sealed partial class AppShell
                 for (int i = 1; i <= BenchTokens.ReportScrollSteps; i++) { Screen().BenchScroll((double)i / BenchTokens.ReportScrollSteps); await Task.Delay(BenchTokens.PanStep); }
             });
             // M13 노트북 성능 (GPT 검토 C): 보통·최악 기록 한 번의 읽기·분석·요약·통신사 요약·문서 만들기 단계별 할당.
-            // 측정 구간이 끝난 뒤 백그라운드 한 스레드에서 따로 돈다 (프레임 측정에 끼지 않게). 옵션은 최악 구간과 같다
+            // 측정 구간이 끝난 뒤 백그라운드 한 스레드에서 따로 돈다 (프레임 측정에 끼지 않게). 옵션은 최악 구간과 같다.
+            // 최고 전용 메모리(400 MB 기준)는 이 측정 전에 잡는다 (측정이 기록·문서를 한 벌 더 만든다)
+            sampler.Stop();
+            long peakFinal = Math.Max(peakMb, PrivateMb());
             var alloc = new List<object>();
             string version = AppInfo.Current.Version;
             foreach (var (label, k) in new[] { ("typical", typical), ("worst", worst) })
@@ -493,8 +496,7 @@ public sealed partial class AppShell
                     return (object)new { record = label, rounds = rec.Rounds.Count, readMb = Mb(t0, t1), analyzeMb = Mb(t1, t2), guideMb = Mb(t2, t3), ispMb = Mb(t3, t4), reportMb = Mb(t4, t5) };
                 }));
             }
-            sampler.Stop();
-            log.Write("bench", new { kind = "report", segments, timings, alloc, peakPrivateMb = Math.Max(peakMb, PrivateMb()), baselineMs = ui.Pacer.Baseline });
+            log.Write("bench", new { kind = "report", segments, timings, alloc, peakPrivateMb = peakFinal, baselineMs = ui.Pacer.Baseline });
         }
         catch (Exception ex)
         {
