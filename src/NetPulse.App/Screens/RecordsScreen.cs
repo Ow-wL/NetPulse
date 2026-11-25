@@ -68,7 +68,7 @@ public sealed class RecordsScreen : Screen
     // ---------------- bench·시험 고리 ----------------
 
     /// <summary>상세가 열려 그려짐.</summary>
-    public bool DetailReady => mode == Mode.Detail && detail is not null && detailComplete;
+    public bool DetailReady => mode == Mode.Detail && detail is not null && detailComplete && Volatile.Read(ref timelineInFlight) == 0;
     /// <summary>비교 표가 그려짐.</summary>
     public bool CompareReady => mode == Mode.Compare && comparison is not null;
     /// <summary>상세 타임라인 조작 (bench).</summary>
@@ -790,7 +790,7 @@ public sealed class RecordsScreen : Screen
     private int inFlight;
 
     /// <summary>"그리기 끝남" (M12 설계 G1-B): 프레임 목록에 남은 조각 + 낮은 우선순위 큐에 넘겨 아직 돌지 않은 조각.</summary>
-    public override int PendingDraws => perFrame.Count + inFlight;
+    public override int PendingDraws => perFrame.Count + inFlight + Volatile.Read(ref timelineInFlight);
 
     /// <summary>화면 안의 다시 그리기 세대 (실제로 그릴 때와 숨길 때 오른다).</summary>
     public override int SceneGeneration => renderGen;
@@ -801,7 +801,7 @@ public sealed class RecordsScreen : Screen
     {
         if (timelineQueued) return;
         timelineQueued = true;
-        OnePerFrame(() => { timelineQueued = false; DrawTimeline(); });
+        OnePerFrame(() => { timelineQueued = false; RenderProfile.Time("records.timeline", () => DrawTimelineNow(background: true)); });
     }
 
     private void RenderDetailRest(OpenedRecord opened, RecordDetailView v, LibraryItem? item, Func<long, string> label)
@@ -879,7 +879,7 @@ public sealed class RecordsScreen : Screen
         content.Children.Add(grid);
     }
 
-    private void DrawTimeline() => RenderProfile.Time("records.timeline", DrawTimelineNow);
+    private void DrawTimeline() => RenderProfile.Time("records.timeline", () => DrawTimelineNow());
 
     private static string TrendSummary(IReadOnlyList<TrendLine> lines) =>
         "지연 추세. " + string.Join(". ", lines.Select(t => t.NoBaseline ? $"{t.Name} 값이 적어 추세 없음"
@@ -997,7 +997,8 @@ public sealed class RecordsScreen : Screen
 
     private int? lastPicked;
 
-    private void DrawTimelineNow()
+    /// <param name="background">참이면 장면 계산을 작업 스레드에서 (첫 그리기·크기 바뀜). 명령(확대·이동)은 바로 그린다</param>
+    private void DrawTimelineNow(bool background = false)
     {
         if (detail?.Record.Header is not { } h || timeline is null || timeline.ActualWidth <= 0) return;
         var r = detail.Record;
@@ -1015,8 +1016,45 @@ public sealed class RecordsScreen : Screen
         var td = timelineData!;
         // Wi‑Fi 신호 선이 있으면 오른쪽 축 여백을 뺀다: 열 수를 쓰기 전에 정한다 (M12 설계 C)
         timeline.SignalAxis = td.Signal.Axis;
-        TimelineFrame frame = default!;
-        RenderProfile.Time("records.timeline.frame", () => frame = TimelineModel.Frame(r.Rounds, h.Targets, r.Gaps, td.Marks, td.Downs, td.Bands, from, to, timeline.Columns, h.IntervalMs, $"{label(from)}~{label(to)}", td.Reps, td.Signal));
+        int columns = timeline.Columns;
+        string windowLabel = $"{label(from)}~{label(to)}";
+        // 대표값 캐시는 장면 계산이 고친다: UI(명령 즉시 그리기)와 작업 스레드(첫 그리기)가 동시에 쓰지 않게 잠근다
+        TimelineFrame Compute() { lock (td.Reps) return TimelineModel.Frame(r.Rounds, h.Targets, r.Gaps, td.Marks, td.Downs, td.Bands, from, to, columns, h.IntervalMs, windowLabel, td.Reps, td.Signal); }
+        int seq = ++timelineSeq;
+        if (!background)
+        {
+            TimelineFrame frame = default!;
+            RenderProfile.Time("records.timeline.frame", () => frame = Compute());
+            ApplyTimeline(frame, label, from, to);
+            return;
+        }
+        // 첫 그리기·크기 바뀜 (M13 노트북 low bench: 장면 계산 33~38 ms가 한 프레임을 막았다, GPT 검토 3): 폭(열 수)은 UI에서 읽고 계산만 작업 스레드에서.
+        // 돌아왔을 때 같은 패널·기록·세대·열 수이고 그 뒤 다른 그리기가 없었을 때만 보인다. 계산 중인 것은 "그리기 끝남"·상세 준비에 센다
+        var panel = timeline;
+        var opened = detail;
+        int gen = renderGen;
+        Interlocked.Increment(ref timelineInFlight);
+        _ = Task.Run(Compute).ContinueWith(t =>
+        {
+            if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                Interlocked.Decrement(ref timelineInFlight);
+                if (Context.IsClosing() || Suspended || seq != timelineSeq || gen != renderGen || !ReferenceEquals(panel, timeline) || !ReferenceEquals(opened, detail) || timeline is null)
+                {
+                    Context.QueueDiag();
+                    return;
+                }
+                if (t.IsFaulted) { DrawTimelineNow(); Context.QueueDiag(); return; }   // 예전처럼 UI에서 (같은 예외면 같은 길로)
+                if (timeline.Columns != columns) { QueueTimeline(); Context.QueueDiag(); return; }   // 그 사이 폭이 바뀜: 새 폭으로 다시
+                ApplyTimeline(t.Result, label, from, to);
+                Context.QueueDiag();
+            })) Interlocked.Decrement(ref timelineInFlight);
+        }, TaskScheduler.Default);
+    }
+
+    private void ApplyTimeline(TimelineFrame frame, Func<long, string> label, long from, long to)
+    {
+        if (timeline is null) return;
         RenderProfile.Time("records.timeline.show", () => timeline.Show(frame, label, false, $"{label(from)}부터 {label(to)}까지 ({MeasureScreen.RangeLength(view, from, to)})"));
         timelineLegend?.SetSignal(frame.Signal);
         if (timelineRange is not null)
@@ -1026,6 +1064,9 @@ public sealed class RecordsScreen : Screen
             AutomationProperties.SetName(timelineRange, timelineRange.Text);
         }
     }
+
+    private int timelineSeq;
+    private int timelineInFlight;   // 작업 스레드에서 계산 중인 타임라인 장면 (Interlocked)
 
     private TimelineData? timelineData;
     private (OpenedRecord For, RecordDetailView View)? detailView;
