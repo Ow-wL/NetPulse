@@ -423,6 +423,7 @@ public sealed partial class AppShell
                 int[] gcBefore = [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)];
                 var pauseBefore = GC.GetTotalPauseDuration();
                 segmentPeakMb = PrivateMb();
+                long allocBefore = GC.GetTotalAllocatedBytes();
                 RenderProfile.Take();
                 RenderProfile.On = true;   // M13 노트북 성능: 리포트 bench도 부분별 시간과 긴 간격마다 겹친 부분·GC를 남긴다
                 ui.Pacer.BeginSegment();
@@ -433,7 +434,7 @@ public sealed partial class AppShell
                 timings.Add(new
                 {
                     segment = name, ms = watch.ElapsedMilliseconds, privateMb = PrivateMb(), peakMb = Math.Max(segmentPeakMb, PrivateMb()),
-                    parts = RenderProfile.Take(), longFrames = ui.Pacer.LastLongFrames,
+                    parts = RenderProfile.Take(), longFrames = ui.Pacer.LastLongFrames, allocMb = Math.Round((GC.GetTotalAllocatedBytes() - allocBefore) / (1024.0 * 1024.0), 1),
                     gc = new { gen0 = GC.CollectionCount(0) - gcBefore[0], gen1 = GC.CollectionCount(1) - gcBefore[1], gen2 = GC.CollectionCount(2) - gcBefore[2], pauseMs = (GC.GetTotalPauseDuration() - pauseBefore).TotalMilliseconds },
                 });
             }
@@ -467,8 +468,33 @@ public sealed partial class AppShell
             {
                 for (int i = 1; i <= BenchTokens.ReportScrollSteps; i++) { Screen().BenchScroll((double)i / BenchTokens.ReportScrollSteps); await Task.Delay(BenchTokens.PanStep); }
             });
+            // M13 노트북 성능 (GPT 검토 C): 보통·최악 기록 한 번의 읽기·분석·요약·통신사 요약·문서 만들기 단계별 할당.
+            // 측정 구간이 끝난 뒤 백그라운드 한 스레드에서 따로 돈다 (프레임 측정에 끼지 않게). 옵션은 최악 구간과 같다
+            var alloc = new List<object>();
+            string version = AppInfo.Current.Version;
+            foreach (var (label, k) in new[] { ("typical", typical), ("worst", worst) })
+            {
+                var entry = library.Items.First(i => i.Key == k).Entry;
+                var opts = new Core.Report.ReportOptions(Masked: false, IncludeMemos: true, EpisodeDetails: Core.Report.ReportOptions.MaxEpisodeDetails);
+                alloc.Add(await Task.Run(() =>
+                {
+                    static double Mb(long from, long to) => Math.Round((to - from) / (1024.0 * 1024.0), 1);
+                    long t0 = GC.GetAllocatedBytesForCurrentThread();
+                    var rec = Core.Records.RecordReader.Read(entry.Segments);
+                    long t1 = GC.GetAllocatedBytesForCurrentThread();
+                    var an = Core.Analysis.MeasurementAnalysis.Analyze(rec);
+                    long t2 = GC.GetAllocatedBytesForCurrentThread();
+                    var g = Core.Presentation.ResultGuide.For(rec, an);
+                    long t3 = GC.GetAllocatedBytesForCurrentThread();
+                    _ = g is { SuggestIsp: true } ? Core.Presentation.IspSummary.Text(rec, an, g) : null;
+                    long t4 = GC.GetAllocatedBytesForCurrentThread();
+                    _ = Core.Report.ReportBuilder.Build(new Core.Report.ReportInput(k, "bench", rec, an, entry.Lifecycle, [], opts, DateTimeOffset.Now, version));
+                    long t5 = GC.GetAllocatedBytesForCurrentThread();
+                    return (object)new { record = label, rounds = rec.Rounds.Count, readMb = Mb(t0, t1), analyzeMb = Mb(t1, t2), guideMb = Mb(t2, t3), ispMb = Mb(t3, t4), reportMb = Mb(t4, t5) };
+                }));
+            }
             sampler.Stop();
-            log.Write("bench", new { kind = "report", segments, timings, peakPrivateMb = Math.Max(peakMb, PrivateMb()), baselineMs = ui.Pacer.Baseline });
+            log.Write("bench", new { kind = "report", segments, timings, alloc, peakPrivateMb = Math.Max(peakMb, PrivateMb()), baselineMs = ui.Pacer.Baseline });
         }
         catch (Exception ex)
         {
