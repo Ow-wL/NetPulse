@@ -56,7 +56,9 @@ public static class ResultGuide
     public static ResultGuideView? For(MeasurementRecord record, AnalysisResult analysis)
     {
         if (record.Header is not { } header) return null;
-        var stats = StatsCalculator.Compute(record.Rounds, header.Targets.Select(t => t.Id).ToArray(), record.Gaps);
+        // 기록을 읽을 때 같은 입력(회차·헤더의 모든 대상·공백)으로 이미 구한 통계를 쓴다 (RecordView.Detail과 같음).
+        // 직접 만든 기록처럼 없을 때만 다시 구한다 (M13 노트북 bench: 최악 기록에서 요약 하나에 111 MB 할당)
+        var stats = record.Stats ?? StatsCalculator.Compute(record.Rounds, header.Targets.Select(t => t.Id).ToArray(), record.Gaps);
         var marks = SymptomMarks.FromEvents(record.Events, record.NoteLines).Marks;
         return Build(header, record.Rounds, analysis, stats, marks);
     }
@@ -151,13 +153,16 @@ public static class ResultGuide
         if (marks.Count == 0) return [];
         var atByRound = rounds.ToDictionary(r => r.Round, r => r.AtMs);
         var offset = TimeSpan.FromMinutes(header.UtcOffsetMinutes);
+        // 표시마다 모든 끊김의 부분 목록·회차 판정을 다시 훑지 않게 한 번만 펼친다 (같은 순서, 결과 같음)
+        var allParts = analysis.Episodes.SelectMany(e => e.Parts).ToArray();
+        var latencyAt = analysis.Rounds.Where(j => j.Verdict == Verdict.LatencyHigh && atByRound.ContainsKey(j.Round)).Select(j => atByRound[j.Round]).ToArray();
         var result = new List<MarkNote>();
         foreach (var m in marks.OrderBy(m => m.AtMs))
         {
             long from = m.AtMs - MarkWindowMs, to = m.AtMs + MarkWindowMs;
-            var near = analysis.Episodes.SelectMany(e => e.Parts).Where(p =>
+            var near = allParts.Where(p =>
                 atByRound.TryGetValue(p.FirstRound, out var a) && atByRound.TryGetValue(p.LastRound, out var b) && a <= to && b >= from).ToArray();
-            bool latency = analysis.Rounds.Any(j => j.Verdict == Verdict.LatencyHigh && atByRound.TryGetValue(j.Round, out var at) && at >= from && at <= to);
+            bool latency = latencyAt.Any(at => at >= from && at <= to);
             string clock = m.Wall.ToOffset(offset).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             string text;
             bool explained = true;
