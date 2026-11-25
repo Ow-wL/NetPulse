@@ -68,12 +68,26 @@ public sealed record GuideState(string? SeenAt, bool Skipped)
     public bool Seen => SeenAt is not null;
 }
 
-/// <summary>설정 파일 2판의 내용 전체. <see cref="Guide"/>는 M13 (칸이 없는 옛 파일은 아직 안 봄).</summary>
-public sealed record SettingsFile(AppSettings Look, ResidentSettings Resident, RecordsSettings Records, DiagnosisPrefs Diagnosis, GuideState? Guide = null)
+/// <summary>업데이트 확인으로 찾은 최신 판 (M13 설계 U4). <see cref="Owner"/>·<see cref="Repo"/>는 그때 응답의 저장소 이름.</summary>
+public sealed record UpdateFound(string Version, string Tag, string Owner, string Repo, bool Ready, long? Bytes);
+
+/// <summary>
+/// 업데이트 확인 (M13 설계 U4 2절). <see cref="Check"/>: null = 아직 묻지 않음 (접속하지 않음), true = 알림 받기, false = 받지 않기.
+/// 시각은 ISO 8601. <see cref="Skipped"/>는 "이 판 건너뛰기"로 남긴 판 번호.
+/// </summary>
+public sealed record UpdatePrefs(bool? Check, string? AskedAt, string? LastCheckAt, string? RetryAfter, UpdateFound? Found, string? Skipped)
+{
+    public static readonly UpdatePrefs Default = new(null, null, null, null, null, null);
+}
+
+/// <summary>설정 파일 2판의 내용 전체. <see cref="Guide"/>·<see cref="Update"/>는 M13 (칸이 없는 옛 파일은 아직 안 봄·아직 묻지 않음).</summary>
+public sealed record SettingsFile(AppSettings Look, ResidentSettings Resident, RecordsSettings Records, DiagnosisPrefs Diagnosis, GuideState? Guide = null, UpdatePrefs? Update = null)
 {
     public static readonly SettingsFile Default = new(AppSettings.Default, ResidentSettings.Default, RecordsSettings.Default, DiagnosisPrefs.Default);
 
     public GuideState GuideOrDefault => Guide ?? GuideState.Default;
+
+    public UpdatePrefs UpdateOrDefault => Update ?? UpdatePrefs.Default;
 }
 
 /// <summary>읽은 결과. <see cref="Repaired"/>는 기본값으로 바꾼 칸 이름(값은 남기지 않는다).</summary>
@@ -120,7 +134,8 @@ public static class SettingsFormat
             ReadResident(root["resident"] as JsonObject ?? Missing(repaired, "resident"), repaired),
             ReadRecords(root["records"] as JsonObject ?? Missing(repaired, "records"), repaired),
             ReadDiagnosis(root["diagnosis"] as JsonObject ?? Missing(repaired, "diagnosis"), repaired),
-            ReadGuide(root["guide"], repaired));
+            ReadGuide(root["guide"], repaired),
+            ReadUpdate(root["update"], repaired));
         return new(file, SettingsLoadStatus.Loaded, null, repaired, (root["records"] as JsonObject)?.ToJsonString());
     }
 
@@ -155,6 +170,7 @@ public static class SettingsFormat
                 ["domains"] = Strings(s.Diagnosis.Domains),
             },
             ["guide"] = new JsonObject { ["seenAt"] = s.GuideOrDefault.SeenAt, ["skipped"] = s.GuideOrDefault.Skipped },
+            ["update"] = UpdateNode(s.UpdateOrDefault),
         };
         return root.ToJsonString(Write);
     }
@@ -266,6 +282,58 @@ public static class SettingsFormat
     }
 
     /// <summary>초기 가이드 (M13 설계 E). 칸이 없으면(옛 파일) 아직 안 봄, 고친 것으로 세지 않는다.</summary>
+    private static JsonObject UpdateNode(UpdatePrefs u) => new()
+    {
+        ["check"] = u.Check, ["askedAt"] = u.AskedAt, ["lastCheckAt"] = u.LastCheckAt, ["retryAfter"] = u.RetryAfter, ["skipped"] = u.Skipped,
+        ["found"] = u.Found is { } f ? new JsonObject
+        {
+            ["version"] = f.Version, ["tag"] = f.Tag, ["owner"] = f.Owner, ["repo"] = f.Repo, ["ready"] = f.Ready, ["bytes"] = f.Bytes,
+        } : null,
+    };
+
+    /// <summary>업데이트 칸 (M13 설계 U4). 잘못된 값은 그 값만 비운다. 찾은 판이 꼴에 맞지 않으면 통째로 버린다 (다음 확인에서 다시 찾음).</summary>
+    private static UpdatePrefs ReadUpdate(JsonNode? node, List<string> repaired)
+    {
+        if (node is null) return UpdatePrefs.Default;
+        if (node is not JsonObject o) { repaired.Add("update"); return UpdatePrefs.Default; }
+        bool? check = null;
+        if (o["check"] is JsonValue cv)
+        {
+            if (cv.TryGetValue<bool>(out var b)) check = b;
+            else repaired.Add("update.check");
+        }
+        string? Time(string name)
+        {
+            if (o[name] is not JsonValue v) return null;
+            if (v.TryGetValue<string>(out var t) && DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out _)) return t;
+            repaired.Add("update." + name);
+            return null;
+        }
+        string? Word(JsonObject from, string name, Func<string, bool> ok)
+        {
+            if (from[name] is not JsonValue v) return null;
+            return v.TryGetValue<string>(out var t) && ok(t) ? t : null;
+        }
+        static bool IsVersion(string t) => t.Split('.') is { Length: 3 } p && p.All(x => x.Length is > 0 and <= 9 && x.All(char.IsAsciiDigit));
+        static bool IsName(string t) => t.Length is > 0 and <= 100 && t is not ("." or "..") && t.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+        string? skipped = Word(o, "skipped", IsVersion);
+        if (o["skipped"] is JsonValue && skipped is null) repaired.Add("update.skipped");
+        UpdateFound? found = null;
+        if (o["found"] is JsonObject f)
+        {
+            var version = Word(f, "version", IsVersion);
+            var tag = Word(f, "tag", t => t == "v" + version);
+            var owner = Word(f, "owner", IsName);
+            var repo = Word(f, "repo", IsName);
+            bool ready = f["ready"] is JsonValue rv && rv.TryGetValue<bool>(out var r) && r;
+            long? bytes = f["bytes"] is JsonValue bv && bv.TryGetValue<long>(out var n) && n >= 0 ? n : null;
+            if (version is not null && tag is not null && owner is not null && repo is not null) found = new UpdateFound(version, tag, owner, repo, ready, bytes);
+            else repaired.Add("update.found");
+        }
+        else if (o["found"] is not null) repaired.Add("update.found");
+        return new UpdatePrefs(check, Time("askedAt"), Time("lastCheckAt"), Time("retryAfter"), found, skipped);
+    }
+
     private static GuideState ReadGuide(JsonNode? node, List<string> repaired)
     {
         if (node is null) return GuideState.Default;
