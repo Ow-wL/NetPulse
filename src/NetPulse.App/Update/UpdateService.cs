@@ -275,9 +275,12 @@ public sealed class UpdateService : IDisposable
             }
             else
             {
-                // 저장소는 메모리 값을 먼저 바꾼다: 켜기 실패면 메모리도 되돌려 다른 설정 저장에 실려 나가지 않게 한다
+                // 저장소는 파일을 바꾼 뒤 검증한다: "실패"여도 디스크에 켜짐이 있을 수 있다 (G4 3라운드 차단 1).
+                // 그래서 켜기에 실패하면 표식으로 다음 실행을 막고(표식이 이미 있으면 그대로), 메모리 값도 되돌려 다른 설정 저장에 실려 나가지 않게 한다
+                bool marked = MarkerPresent() || TryWriteMarker();
                 if (saved != SettingsSaveResult.Saved) SaveCheck(before);   // 이전 값(답하지 않음 포함)으로
                 else SaveCheck(false);   // 저장은 됐지만 표식을 못 지움: 다음 실행은 표식으로 끈다. 저장 값도 끈 쪽으로 맞춘다
+                offUnsaved = !marked && Prefs.Check == true;   // 막을 표식도 없고 되돌리지도 못함: 다음 실행에서 켜질 수 있다
                 Volatile.Write(ref forcedOff, true);
                 toasts.Show(ToastKind.Warning, "새 판 알림을 켜지 못했습니다", saved != SettingsSaveResult.Saved
                     ? "설정을 저장하지 못했습니다. 잠시 뒤 다시 켜 주세요."
@@ -567,18 +570,22 @@ public sealed class UpdateService : IDisposable
                 got = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(check, ct));
             if (got != sha) throw new UpdateDownloadException("hash");
             ZoneMark.Write(installer, r.InstallerUri);   // 쓰지 못하면 IOException → 앱 안 실행을 멈춘다
+            ct.ThrowIfCancellationRequested();   // 해시·표시 사이에 측정이 시작됐으면 여기서 멈춘다 (G4 3라운드 중요)
         }
         catch (Exception ex) when (ex is UpdateDownloadException or IOException or UnauthorizedAccessException or OperationCanceledException or NotSupportedException)
         {
             failKind = ex switch { UpdateDownloadException { Kind: "state" } => "cancelled", UpdateDownloadException d => d.Kind, OperationCanceledException => "cancelled", _ => "file" };
         }
+        // 결과 확정: 이 시도의 신호가 취소됐거나(측정 시작·끄기·종료) 측정 중이면 성공이어도 버린다 (G4 3라운드 중요)
+        if (failKind is null && (cts.IsCancellationRequested || !host.IdleNow)) failKind = "cancelled";
+        bool mine = Current(mySeq);
         CloseProgress(mySeq);
         EndAttempt(mySeq, cts);
-        if (failKind is not null || !Current(mySeq) || disposed)
+        if (failKind is not null || !mine || disposed)
         {
             folder?.Delete();
             log.Write("updateDownload", new { outcome = "failed", kind = failKind ?? "cancelled" });
-            if (failKind is not null and not "cancelled" && !disposed)
+            if (failKind is not null and not "cancelled" && mine && !disposed)   // 옛 시도의 실패는 알리지 않는다
                 Failed(failKind is "hash" or "sums" ? "받은 파일이 올라온 파일과 다릅니다." : failKind == "file" ? "받은 파일을 준비하지 못했습니다." : "설치 파일을 받지 못했습니다.");
             return;
         }

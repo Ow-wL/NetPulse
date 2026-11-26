@@ -208,11 +208,12 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
     }
 
     /// <summary>다음 실행 복구 (B3 흐름 9): 일지를 검증하고 맞으면 우리 .moving을 지운다. 맞지 않으면 이유 (자동 동작 없음).</summary>
-    public static (bool Interrupted, string? Problem) Recover(RecordFolders f, string currentFolder)
+    /// <param name="resolve">실제 경로 풀기 (짧은 이름·정션으로 읽기 전용 위치를 가리키는 일지도 막는다, G4 M13 3라운드 차단 2)</param>
+    public static (bool Interrupted, string? Problem) Recover(RecordFolders f, string currentFolder, Func<string, string?>? resolve = null)
     {
         if (f.Move is not { } m) return (false, null);
         // 일지가 이전 이름의 기록 위치를 가리키면 손대지 않는다 (M13 A1-8: 옛 앱의 .netpulse-moving은 정리하지 않음)
-        if (f.ReadOnly is { Count: > 0 } ro && (RecordFolderRules.UnderAny(m.From, ro) || RecordFolderRules.UnderAny(m.To, ro)))
+        if (f.ReadOnly is { Count: > 0 } ro && (RecordFolderRules.UnderAny(m.From, ro, resolve) || RecordFolderRules.UnderAny(m.To, ro, resolve)))
             return (true, RecordFolderRules.ReadOnlyName + "를 가리키는 옮기기 기록이라 복구하지 않았습니다.");
         var problem = RecordMover.ValidateJournal(m.Kind, m.Step, m.From, m.To, m.Ids, m.Done, currentFolder, f.Extra);
         if (problem is not null) return (true, problem);

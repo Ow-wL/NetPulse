@@ -33,7 +33,13 @@ public sealed class LiveAppWorld(string userData) : IAppWorld
 
     /// <summary>이전 이름의 기록 위치 (M13 설계 A1-8, 읽기 전용).</summary>
     public IReadOnlyList<string> ReadOnlyRecordPaths => readOnly;
-    public void SetReadOnlyRecordFolders(IReadOnlyList<string> folders) => readOnly = [.. folders];
+    public void SetReadOnlyRecordFolders(IReadOnlyList<string> folders, IReadOnlyList<string>? listed = null)
+    {
+        readOnly = [.. folders];
+        readOnlyListed = [.. listed ?? folders];
+    }
+
+    private volatile IReadOnlyList<string> readOnlyListed = [];
 
     private DiagnosisWorld? diagnostics;
 
@@ -42,7 +48,7 @@ public sealed class LiveAppWorld(string userData) : IAppWorld
 
     public string Kind => "live";
     public DateTimeOffset Now => DateTimeOffset.Now;
-    public IReadOnlyList<string> RecordPaths => [primary.Path!, .. extra, fallback.Path!, .. readOnly];
+    public IReadOnlyList<string> RecordPaths => [primary.Path!, .. extra, fallback.Path!, .. readOnlyListed];
 
     public Task<DetectionResult> DetectAsync(CancellationToken cancellationToken) => Task.Run(() =>
     {

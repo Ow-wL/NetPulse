@@ -122,6 +122,46 @@ public sealed class M13MigrationUiTests
     }
 
     [Fact]
+    public void ARecordFolderInsideTheOldAppsFolderIsResetToTheDefault()
+    {
+        // G4 M13 2·3라운드: 이관이 보류된 동안 옛 앱의 기록 폴더를 저장 위치로 고른 상태. 다음 시작은 저장 위치를 기본으로 되돌려 저장하고
+        // 그 폴더는 읽기 전용으로 두며, 설정 카드에 알린다 (설정과 실제 위치가 같아 [위치 바꾸기]가 거절되지 않는다)
+        string legacy = MakeLegacy();
+        var userData = AppDriver.NewUserData();
+        try
+        {
+            string legacyRecords;
+            using (var app = AppDriver.LaunchUnconsented(userData, "--demo", "steady", "--screen", "home", "--legacy-data", legacy))
+            {
+                app.WaitDiag(Screen, s => s == "terms", "사용 조건 화면");
+                app.Invoke("terms.accept");
+                app.FollowNextWindow();
+                app.WaitDiag(Screen, s => s == "home", "홈");
+                legacyRecords = SettingsFormat.Load(userData).Settings.Records.Legacy.Single();
+                Assert.Equal(0, app.Close());
+            }
+            var path = Path.Combine(userData, "settings.json");
+            var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            json["records"]!["folder"] = legacyRecords;
+            File.WriteAllText(path, json.ToJsonString());
+            using (var again = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home"))
+            {
+                var rec = LogEvent(again, "records")!.Value;
+                Assert.True(rec.GetProperty("legacyConflict").GetBoolean());
+                Assert.True(rec.GetProperty("legacyReset").GetBoolean());
+                Assert.False(rec.GetProperty("writeBlocked").GetBoolean());
+                Assert.Equal(1, rec.GetProperty("legacy").GetInt32());   // 쓰기 금지 목록에는 그대로
+                Assert.Null(SettingsFormat.Load(userData).Settings.Records.Folder);
+                again.Select("nav.settings");
+                again.WaitDiag(Screen, s => s == "settings", "설정");
+                AppDriver.WaitFor(() => again.Find("settings.records.legacy").Current.Name, n => n.Contains("기본 위치로 되돌렸습니다"), "충돌 안내");
+                Assert.Equal(0, again.Close());
+            }
+        }
+        finally { AppDriver.DeleteUserData(userData); DeleteFolder(legacy); }
+    }
+
+    [Fact]
     public void LegacyMoveInProgressDefersWithoutTouchingAnything()
     {
         string legacy = MakeLegacy(moveJournal: true);

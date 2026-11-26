@@ -40,7 +40,9 @@ public interface IAppWorld
     void SetRecordFolders(string? folder, IReadOnlyList<string> extra);
 
     /// <summary>읽기 전용 위치를 정한다 (시작 때 한 번, 설정의 legacyFolders).</summary>
-    void SetReadOnlyRecordFolders(IReadOnlyList<string> folders);
+    /// <param name="folders">쓰기를 막을 이전 이름의 위치 전체 (<see cref="ReadOnlyRecordPaths"/>)</param>
+    /// <param name="listed">그중 기록 목록에 따로 더할 위치 (다른 위치와 실제 경로가 같은 것은 뺀다, G4 M13 3라운드 차단 2). 없으면 전체</param>
+    void SetReadOnlyRecordFolders(IReadOnlyList<string> folders, IReadOnlyList<string>? listed = null);
 
     Task<DetectionResult> DetectAsync(CancellationToken cancellationToken);
 
@@ -82,7 +84,13 @@ public sealed class DemoAppWorld : IAppWorld
 
     private volatile IReadOnlyList<string> readOnly = [];
     public IReadOnlyList<string> ReadOnlyRecordPaths => readOnly;
-    public void SetReadOnlyRecordFolders(IReadOnlyList<string> folders) => readOnly = [.. folders];
+    public void SetReadOnlyRecordFolders(IReadOnlyList<string> folders, IReadOnlyList<string>? listed = null)
+    {
+        readOnly = [.. folders];
+        readOnlyListed = [.. listed ?? folders];
+    }
+
+    private volatile IReadOnlyList<string> readOnlyListed = [];
 
     public DemoWorld World => world;
 
@@ -91,7 +99,7 @@ public sealed class DemoAppWorld : IAppWorld
         DemoDiagnosticProbes.Settings(world.Scenario), new DemoSystemActions(world.Scenario));
     public string Kind => "demo:" + world.Scenario.Name;
     public DateTimeOffset Now => world.TimeBase.Now;
-    public IReadOnlyList<string> RecordPaths => [primary.Path!, .. extra, fallback.Path!, .. readOnly];
+    public IReadOnlyList<string> RecordPaths => [primary.Path!, .. extra, fallback.Path!, .. readOnlyListed];
 
     public Task<DetectionResult> DetectAsync(CancellationToken cancellationToken) => world.DetectAsync(cancellationToken);
 

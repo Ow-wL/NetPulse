@@ -148,6 +148,35 @@ public sealed class M13ReadOnlyTests : IDisposable
     }
 
     [Fact]
+    public void RecoveryResolvesAliasesOfReadOnlyFolders()
+    {
+        // G4 M13 3라운드 차단 2: 일지가 다른 표기(정션·짧은 이름)로 읽기 전용 위치를 가리켜도 정리하지 않는다
+        var legacy = dir.Sub("legacy-real");
+        var alias = dir.Sub("legacy-alias");
+        var moving = Directory.CreateDirectory(Path.Combine(alias, Id(7) + RecordMover.MovingSuffix)).FullName;
+        File.WriteAllText(Path.Combine(moving, RecordMover.Marker), "");
+        var log = new MoveLog("new", dir.Sub("from-a"), alias, [Id(7)], new Dictionary<string, string> { [Id(7)] = "h" }, []);
+        Func<string, string?> resolve = p => RecordFolderRules.Same(p, alias) ? legacy : p;
+        var (interrupted, problem) = RecordMoveService.Recover(new RecordFolders(alias, [], log, [legacy]), alias, resolve);
+        Assert.True(interrupted);
+        Assert.NotNull(problem);
+        Assert.True(Directory.Exists(moving));
+    }
+
+    [Fact]
+    public void ReadOnlyFoldersStayWriteBlockedButAreListedOnce()
+    {
+        // G4 M13 3라운드 차단 2: 쓰기 금지는 옛 위치 전체, 기록 목록에는 다른 위치와 겹치지 않는 것만
+        var legacy = dir.Sub("legacy-list");
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "scenarios", "steady.json"));
+        var world = new DemoAppWorld(new DemoWorld(Scenario.Parse(text), new DemoTimeBase(Start, 600)), dir.Sub("ud-list"), new DemoRunRules(), dir.Sub("fb-list"));
+        world.SetReadOnlyRecordFolders([legacy, world.DefaultRecordFolder], [legacy]);
+        Assert.Equal([legacy, world.DefaultRecordFolder], world.ReadOnlyRecordPaths);
+        Assert.Single(world.RecordPaths, p => RecordFolderRules.Same(p, world.DefaultRecordFolder));
+        Assert.Contains(legacy, world.RecordPaths);
+    }
+
+    [Fact]
     public async Task MemoWriteIsRefusedForReadOnlyRecords()
     {
         var legacy = dir.Sub("legacy");

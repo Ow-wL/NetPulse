@@ -430,7 +430,8 @@ public sealed class SettingsScreen : Screen
         var lines = new List<string>();
         int n = Context.Host.World.ReadOnlyRecordPaths.Count;
         if (n > 0) lines.Add(MigrationTexts.ReadOnlyFolders(n));
-        if (R.RecordStartup.LegacyConflict) lines.Add(MigrationTexts.LegacyConflict);
+        if (R.RecordStartup.WriteBlocked is { } blocked) lines.Add(blocked);
+        else if (R.RecordStartup.LegacyConflict && RecordFolderRules.Same(Context.Host.World.CurrentRecordFolder, Context.Host.World.DefaultRecordFolder)) lines.Add(MigrationTexts.LegacyConflict(R.RecordStartup.LegacyReset));
         if (migrationNote is not null) lines.Add(migrationNote);
         else if (MigrationTexts.SettingsStatus(R.Migration) is { } st) lines.Add(st);
         legacyText.Text = string.Join(" ", lines);

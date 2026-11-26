@@ -189,6 +189,7 @@ public partial class App : Application
         var recordStartup = StartRecords(world, settings, folders, load, log);
         var workGate = new RecordWorkGate();
         host = new MeasurementHost(world, options.UserData, new HostOptions { AppVersion = version, HoldStart = options.HoldStart, WorkGate = workGate });
+        if (recordStartup.WriteBlocked is { } blockedWhy) host.TryBlockStartsWhileIdle(blockedWhy);   // 쓸 기록 위치가 옛 앱 위치에 걸림 (G4 M13 3라운드 차단 2)
         var recent = new RecentRecords(new RecordLibrary(() => world.RecordPaths, options.HoldAnalysis, options.HoldList) { WorkGate = workGate });
         var memos = new RecordMemos(host.Notes, () => world.Now)
         {
@@ -323,22 +324,31 @@ public partial class App : Application
         string? problem = null;
         bool interrupted = false;
         if (load.Repaired.Contains("records.move")) { problem = "shape"; interrupted = true; }
-        else if (f.Move is not null) (interrupted, problem) = RecordMoveService.Recover(f, f.Folder ?? world.DefaultRecordFolder);
+        else if (f.Move is not null) (interrupted, problem) = RecordMoveService.Recover(f, f.Folder ?? world.DefaultRecordFolder, p => SingleInstance.FinalPath(p));
         if (problem is not null) settings.BlockRecords();
-        // 이전 이름의 기록 위치 (M13 A1-8, 읽기 전용). 실제 경로로 견준다 (G4 M13 1·2라운드 중요 3·1):
-        // - 고른 저장 위치가 옛 앱의 기록 위치와 같으면 그곳에는 쓰지 않는다: 이번 실행은 기본 위치에 쓰고 그 폴더는 읽기 전용으로 두며 설정 카드에 알린다
-        //   (이관이 보류된 동안 옛 외부 폴더를 저장 위치로 고르면 두 앱이 같은 폴더에 쓸 수 있었다). 사용자가 다른 위치를 고르면 풀린다
-        // - 기본·대체 위치와 같은 옛 위치(사용자가 만든 링크)는 이미 그 위치로 읽으므로 두 번 등록하지 않는다
+        // 이전 이름의 기록 위치 (M13 A1-8, 읽기 전용). 실제 경로(짧은 이름·정션을 푼 것)로 견준다 (G4 M13 1~3라운드):
+        // - 쓰기 금지는 옛 위치 전체에 건다 (메모·리포트·옮기기가 이 목록을 본다). 기록 목록에는 다른 위치와 실제 경로가 같은 것을 빼고 더한다
+        // - 고른 저장 위치가 옛 위치(또는 그 안)이면 저장 위치를 기본으로 되돌려 저장한다: 설정과 실제 위치가 같아야 설정 카드에서 다른 위치로 옮길 수 있다
+        //   (이관이 보류된 동안 옛 외부 폴더를 저장 위치로 고르면 두 앱이 같은 폴더에 쓸 수 있었다). 끊긴 옮기기 일지가 있으면 일지를 건드리지 않게 이번 실행만 우회한다
+        // - 기본·대체 위치가 옛 위치에 걸리면(사용자가 만든 링크) 쓸 곳이 없다: 측정 시작을 이유와 함께 막는다
+        Func<string, string?> resolve = p => SingleInstance.FinalPath(p);
         static string Real(string p) { try { return SingleInstance.FinalPath(p) ?? Path.GetFullPath(p); } catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException) { return p; } }
         var legacyAll = settings.Current.Records.Legacy;
-        var legacyReal = legacyAll.Select(Real).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        bool conflict = f.Folder is not null && legacyReal.Contains(Real(f.Folder));
+        bool conflict = f.Folder is not null && NetPulse.Core.Records.RecordFolderRules.UnderAny(f.Folder, legacyAll, resolve);
+        bool reset = false;
+        if (conflict && f.Move is null && problem is null)
+        {
+            reset = settings.Update(x => x with { Records = x.Records with { Folder = null } }) == SettingsSaveResult.Saved;
+            if (reset) f = folders.Read();
+        }
         world.SetRecordFolders(conflict ? null : f.Folder, f.Extra);
-        var builtIn = new[] { world.DefaultRecordFolder, world.FallbackRecordFolder }.Concat(f.Extra).Select(Real).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var legacy = legacyAll.Where(l => !builtIn.Contains(Real(l))).ToArray();
-        world.SetReadOnlyRecordFolders(legacy);
-        log.Write("records", new { folder = f.Folder is null ? "default" : "custom", extra = f.Extra.Count, legacy = legacy.Length, legacyOverlap = legacyAll.Count - legacy.Length, legacyConflict = conflict, interrupted, problem });
-        return new RecordStartup(interrupted, problem, conflict);
+        string? writeBlocked = NetPulse.Core.Records.RecordFolderRules.UnderAny(world.DefaultRecordFolder, legacyAll, resolve) || NetPulse.Core.Records.RecordFolderRules.UnderAny(world.FallbackRecordFolder, legacyAll, resolve)
+            ? MigrationTexts.WriteBlocked : null;
+        var builtIn = new[] { world.CurrentRecordFolder, world.DefaultRecordFolder, world.FallbackRecordFolder }.Concat(f.Extra).Select(Real).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var listed = legacyAll.Where(l => !builtIn.Contains(Real(l))).ToArray();
+        world.SetReadOnlyRecordFolders(legacyAll, listed);
+        log.Write("records", new { folder = f.Folder is null ? "default" : "custom", extra = f.Extra.Count, legacy = legacyAll.Count, legacyOverlap = legacyAll.Count - listed.Length, legacyConflict = conflict, legacyReset = reset, writeBlocked = writeBlocked is not null, interrupted, problem });
+        return new RecordStartup(interrupted, problem, conflict, reset, writeBlocked);
     }
 
     /// <summary>진단 기본값 (B4): 설정 값이 있고 맞으면 세계의 기본 위에. 맞지 않는 쌍은 기본값 + 기록(칸 이름만).</summary>

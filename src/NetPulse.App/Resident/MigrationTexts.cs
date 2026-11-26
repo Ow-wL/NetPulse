@@ -8,8 +8,13 @@ public static class MigrationTexts
     private static string Legacy => NetPulse.Core.Product.LegacyName;
     private static string Name => NetPulse.Core.Product.Name;
 
-    /// <summary>고른 저장 위치가 이전 이름 앱의 기록 위치와 같을 때 (G4 M13 2라운드 중요 1)</summary>
-    public static string LegacyConflict => $"고른 저장 위치는 {Legacy}가 쓰던 폴더라 새 측정은 기본 위치에 저장합니다. 그 폴더의 기록은 읽기만 합니다. 다른 폴더로 바꾸면 그 폴더에 저장합니다.";
+    /// <summary>고른 저장 위치가 이전 이름 앱의 기록 위치(또는 그 안)일 때 (G4 M13 2·3라운드). 되돌림을 저장했는지에 따라</summary>
+    public static string LegacyConflict(bool reset) => reset
+        ? $"고른 저장 위치는 {Legacy}가 쓰던 폴더라 저장 위치를 기본 위치로 되돌렸습니다. 그 폴더의 기록은 읽기만 합니다. 다른 폴더를 쓰려면 [위치 바꾸기]를 누르세요."
+        : $"고른 저장 위치는 {Legacy}가 쓰던 폴더라 이번 실행은 새 측정을 기본 위치에 저장합니다. 그 폴더의 기록은 읽기만 합니다. 앱을 다시 시작하면 설정을 기본 위치로 되돌립니다.";
+
+    /// <summary>기본·대체 위치까지 이전 이름 앱의 기록 위치에 걸릴 때 (사용자가 만든 링크, G4 M13 3라운드 차단 2)</summary>
+    public static string WriteBlocked => $"기록 저장 위치가 {Legacy}가 쓰던 폴더와 같아 측정을 시작할 수 없습니다. 사용자 폴더의 링크를 확인하세요.";
 
     /// <summary>홈 안내 (이번 시작에서 이관을 시도했을 때만, A1-9). 없으면 null.</summary>
     public static string? HomeNotice(MigrationResult? r)
