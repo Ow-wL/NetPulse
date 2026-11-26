@@ -124,10 +124,12 @@ public sealed class M13MigrationUiTests
     [Fact]
     public void ARecordFolderInsideTheOldAppsFolderIsResetToTheDefault()
     {
-        // G4 M13 2·3라운드: 이관이 보류된 동안 옛 앱의 기록 폴더를 저장 위치로 고른 상태. 다음 시작은 저장 위치를 기본으로 되돌려 저장하고
-        // 그 폴더는 읽기 전용으로 두며, 설정 카드에 알린다 (설정과 실제 위치가 같아 [위치 바꾸기]가 거절되지 않는다)
+        // G4 M13 2~4라운드: 이관이 보류된 동안 옛 앱 기록 폴더의 하위 폴더를 저장 위치로 고른 상태. 다음 시작은 저장 위치를 기본으로 되돌려 저장하고
+        // 그 하위 폴더를 읽기 전용 위치로 더해 그 안의 기록을 계속 보이며, 설정 카드에 알린다. 이어서 [위치 바꾸기]가 끝까지 된다
         string legacy = MakeLegacy();
         var userData = AppDriver.NewUserData();
+        var scratch = AppDriver.NewUserData();
+        var dest = userData + "-dest";
         try
         {
             string legacyRecords;
@@ -140,25 +142,43 @@ public sealed class M13MigrationUiTests
                 legacyRecords = SettingsFormat.Load(userData).Settings.Records.Legacy.Single();
                 Assert.Equal(0, app.Close());
             }
+            // 옛 기록 폴더의 하위 폴더에 그동안 쓴 기록 하나
+            var custom = Path.Combine(legacyRecords, "custom");
+            Directory.CreateDirectory(custom);
+            var id = M5Fixtures.MakeRecord(scratch, "steady", new DateTimeOffset(2026, 11, 12, 20, 0, 0, TimeSpan.FromHours(9)), 2);
+            Directory.Move(Path.Combine(scratch, "records", id), Path.Combine(custom, id));
             var path = Path.Combine(userData, "settings.json");
             var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
-            json["records"]!["folder"] = legacyRecords;
+            json["records"]!["folder"] = custom;
             File.WriteAllText(path, json.ToJsonString());
-            using (var again = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home"))
+            Directory.CreateDirectory(dest);
+            using (var again = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "home", "--pick-folder", dest))
             {
                 var rec = LogEvent(again, "records")!.Value;
                 Assert.True(rec.GetProperty("legacyConflict").GetBoolean());
                 Assert.True(rec.GetProperty("legacyReset").GetBoolean());
                 Assert.False(rec.GetProperty("writeBlocked").GetBoolean());
-                Assert.Equal(1, rec.GetProperty("legacy").GetInt32());   // 쓰기 금지 목록에는 그대로
-                Assert.Null(SettingsFormat.Load(userData).Settings.Records.Folder);
+                Assert.Equal(2, rec.GetProperty("legacy").GetInt32());   // 옛 기록 폴더 + 고른 하위 폴더 (둘 다 쓰기 금지)
+                var saved = SettingsFormat.Load(userData).Settings.Records;
+                Assert.Null(saved.Folder);
+                Assert.Contains(custom, saved.Legacy);
+                // 하위 폴더의 기록이 목록에 보인다
+                again.Select("nav.records");
+                again.WaitDiag(x => x.GetProperty("recent").GetProperty("items").GetArrayLength(), n => n == 1, "하위 폴더 기록");
+                // 설정 카드 안내, 이어서 다른 위치로 바꾸기가 끝까지 된다 (설정과 실제 위치가 같다)
                 again.Select("nav.settings");
                 again.WaitDiag(Screen, s => s == "settings", "설정");
                 AppDriver.WaitFor(() => again.Find("settings.records.legacy").Current.Name, n => n.Contains("기본 위치로 되돌렸습니다"), "충돌 안내");
+                M9SettingsTests.ConfirmMove(again, "settings.records.change");
+                var d = again.WaitDiag(x => x, x => M9SettingsTests.RecState(x) is "Done" or "Failed" or "Partial" or "Invalid", "옮기기 끝");
+                Assert.Equal("Done", M9SettingsTests.RecState(d));
+                Assert.Equal(dest, SettingsFormat.Load(userData).Settings.Records.Folder);
+                Assert.True(Directory.Exists(Path.Combine(custom, id)));   // 읽기 전용 위치의 기록은 옮기지 않는다
+                AppDriver.WaitFor(() => again.Find("settings.records.legacy").Current.Name, n => !n.Contains("기본 위치로 되돌렸습니다"), "안내 사라짐");
                 Assert.Equal(0, again.Close());
             }
         }
-        finally { AppDriver.DeleteUserData(userData); DeleteFolder(legacy); }
+        finally { AppDriver.DeleteUserData(userData); AppDriver.DeleteUserData(scratch); DeleteFolder(legacy); if (Directory.Exists(dest)) Directory.Delete(dest, true); }
     }
 
     [Fact]

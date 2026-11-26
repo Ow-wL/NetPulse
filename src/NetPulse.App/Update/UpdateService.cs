@@ -131,6 +131,7 @@ public sealed class UpdateService : IDisposable
     private readonly HashSet<string> notifiedThisRun = [];
     private readonly string offMarker;
     private bool forcedOff;            // 끄기를 저장하지 못했거나 표식이 남아 있음: 저장된 값과 무관하게 꺼짐
+    private readonly IUpdateConsentStore consentStore;
     private bool offUnsaved;           // 끄기를 설정에도 표식에도 남기지 못함: 다음 실행에서 다시 켜질 수 있다 (카드에 계속 보인다)
     private CancellationTokenSource? work;   // 지금 시도의 취소 (호스트의 쉬는 신호에 묶임)
     private int seq;                   // 시도 순번: 시작·취소·끄기마다 오른다. 늦게 온 결과·대화상자 소유를 가른다
@@ -166,6 +167,7 @@ public sealed class UpdateService : IDisposable
         this.feed = feed;
         this.installed = installed;
         offMarker = Path.Combine(userData, "update-off");
+        consentStore = new ConsentStore(this);
         forcedOff = MarkerPresent();
         if (feed is not null) feed.Gate = MayProceed;
         timer = dispatcher.CreateTimer();
@@ -222,9 +224,8 @@ public sealed class UpdateService : IDisposable
         // 단일 실행이라 지금 쓰는 시도 폴더는 없다. 실행 중인 설치기 파일은 지워지지 않아 그 폴더는 남는다 (G4 2라운드 중요 3)
         try { UpdateFolder.CleanupOld(userData, TimeSpan.Zero, DateTime.UtcNow); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        // 끄기 표식이 남아 있으면 이번에는 저장을 다시 시도하고, 되면 표식을 지운다 (못 지우면 표식이 끄기를 계속 지킨다)
-        if (forcedOff && SaveCheck(false) == SettingsSaveResult.Saved)
-            TryDeleteMarker();
+        // 끄기 표식이 남아 있으면 이번에는 끄기 저장을 다시 하고, 되면 표식을 지운다 (못 지우면 표식이 끄기를 계속 지킨다)
+        if (forcedOff) UpdateConsentFlow.Start(consentStore);
         wasMeasuring = !Idle;
         // 측정 시작의 취소는 호스트의 쉬는 신호가 맡는다 (BeginAttempt). 여기서는 화면 상태만 맞춘다
         hostChanged = () => dispatcher.TryEnqueue(OnHostChanged);
@@ -235,7 +236,7 @@ public sealed class UpdateService : IDisposable
 
     /// <summary>
     /// 동의를 바꾼다 (첫 실행 질문·설정 카드). 끄면 진행 중인 요청·받기를 바로 취소한다.
-    /// 끄기를 저장하지 못하면 표식 파일을 남기고 알린다: 다음 실행에서도 꺼진 것으로 본다 (G4 1라운드 차단 2).
+    /// 저장·표식 규칙은 <see cref="UpdateConsentFlow"/> (G4 M13 1~4라운드): 끈 것·켜지 못한 것은 다음 실행에서도 꺼지게 남기고, 못 남기면 카드에 계속 알린다.
     /// </summary>
     public void SetConsent(bool on)
     {
@@ -243,53 +244,31 @@ public sealed class UpdateService : IDisposable
         {
             Volatile.Write(ref forcedOff, true);   // 저장 결과와 무관하게 이번 실행은 곧바로 꺼짐
             CancelWork("consent-off");
-            var saved = SaveCheck(false);
-            bool marked = false;
-            if (saved == SettingsSaveResult.Saved)
-            {
-                // 저장됐으면 끄기는 저장된 값이 지킨다. 표식은 지우되, 못 지워도 끄기와 같은 뜻이라 꺼진 채로 둔다
-                if (TryDeleteMarker()) Volatile.Write(ref forcedOff, false);
-                offUnsaved = false;
-            }
-            else
-            {
-                marked = TryWriteMarker();
-                offUnsaved = !marked;   // 어디에도 남기지 못함: 다음 실행이 옛 동의로 접속할 수 있다 → 카드에 계속 보인다
-                toasts.Show(ToastKind.Warning, "설정을 저장하지 못했습니다", marked
-                    ? "이번 실행과 다음 실행에서 새 판 알림은 꺼져 있습니다."
-                    : "이번 실행에서는 꺼졌지만 다음 실행에서 다시 켜질 수 있습니다. 설정 폴더를 확인한 뒤 한 번 더 꺼 주세요.");
-            }
-            log.Write("updateConsent", new { on, saved = saved.ToString(), marked });
         }
-        else
+        var r = on ? UpdateConsentFlow.TurnOn(consentStore) : UpdateConsentFlow.TurnOff(consentStore);
+        Volatile.Write(ref forcedOff, r.ForcedOff);
+        offUnsaved = r.AtRisk;
+        switch (r.Notice)
         {
-            // 켜기는 저장과 표식 지우기가 모두 돼야 켜진다 (G4 2라운드 차단 2). 하나라도 실패하면 꺼진 쪽으로 되돌리고 알린다
-            bool? before = Prefs.Check;
-            var saved = SaveCheck(true);
-            bool cleared = saved == SettingsSaveResult.Saved && TryDeleteMarker();
-            if (cleared)
-            {
-                Volatile.Write(ref forcedOff, false);
-                offUnsaved = false;
-                Schedule(UpdateSource.StartDelay);
-            }
-            else
-            {
-                // 저장소는 파일을 바꾼 뒤 검증한다: "실패"여도 디스크에 켜짐이 있을 수 있다 (G4 3라운드 차단 1).
-                // 그래서 켜기에 실패하면 표식으로 다음 실행을 막고(표식이 이미 있으면 그대로), 메모리 값도 되돌려 다른 설정 저장에 실려 나가지 않게 한다
-                bool marked = MarkerPresent() || TryWriteMarker();
-                if (saved != SettingsSaveResult.Saved) SaveCheck(before);   // 이전 값(답하지 않음 포함)으로
-                else SaveCheck(false);   // 저장은 됐지만 표식을 못 지움: 다음 실행은 표식으로 끈다. 저장 값도 끈 쪽으로 맞춘다
-                offUnsaved = !marked && Prefs.Check == true;   // 막을 표식도 없고 되돌리지도 못함: 다음 실행에서 켜질 수 있다
-                Volatile.Write(ref forcedOff, true);
-                toasts.Show(ToastKind.Warning, "새 판 알림을 켜지 못했습니다", saved != SettingsSaveResult.Saved
-                    ? "설정을 저장하지 못했습니다. 잠시 뒤 다시 켜 주세요."
-                    : "끄기 표식 파일을 지우지 못했습니다. 설정 폴더를 확인한 뒤 다시 켜 주세요.");
-            }
-            log.Write("updateConsent", new { on, saved = saved.ToString(), cleared });
+            case ConsentNotice.OffMarked: toasts.Show(ToastKind.Warning, "설정을 저장하지 못했습니다", "이번 실행과 다음 실행에서 새 판 알림은 꺼져 있습니다."); break;
+            case ConsentNotice.OffAtRisk: toasts.Show(ToastKind.Warning, "설정을 저장하지 못했습니다", "이번 실행에서는 꺼졌지만 다음 실행에서 다시 켜질 수 있습니다. 설정 폴더를 확인한 뒤 한 번 더 꺼 주세요."); break;
+            case ConsentNotice.OnNotSaved: toasts.Show(ToastKind.Warning, "새 판 알림을 켜지 못했습니다", "설정을 저장하지 못했습니다. 잠시 뒤 다시 켜 주세요."); break;
+            case ConsentNotice.OnMarkerLeft: toasts.Show(ToastKind.Warning, "새 판 알림을 켜지 못했습니다", "끄기 표식 파일을 지우지 못했습니다. 설정 폴더를 확인한 뒤 다시 켜 주세요."); break;
         }
+        if (on && !r.ForcedOff) Schedule(UpdateSource.StartDelay);
+        log.Write("updateConsent", new { on, saved = r.Saved.ToString(), notice = r.Notice.ToString(), forcedOff = r.ForcedOff, atRisk = r.AtRisk });
         Changed?.Invoke();
         queueDiag();
+    }
+
+    /// <summary>동의 저장 경계: 설정 저장소와 사용자 폴더의 끄기 표식</summary>
+    private sealed class ConsentStore(UpdateService owner) : IUpdateConsentStore
+    {
+        public bool? Check => owner.Prefs.Check;
+        public SettingsSaveResult Save(bool? check) => owner.SaveCheck(check);
+        public bool MarkerPresent() => owner.MarkerPresent();
+        public bool TryWriteMarker() => owner.TryWriteMarker();
+        public bool TryDeleteMarker() => owner.TryDeleteMarker();
     }
 
     private SettingsSaveResult SaveCheck(bool? on) =>

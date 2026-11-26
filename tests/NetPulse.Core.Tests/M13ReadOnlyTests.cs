@@ -150,17 +150,27 @@ public sealed class M13ReadOnlyTests : IDisposable
     [Fact]
     public void RecoveryResolvesAliasesOfReadOnlyFolders()
     {
-        // G4 M13 3라운드 차단 2: 일지가 다른 표기(정션·짧은 이름)로 읽기 전용 위치를 가리켜도 정리하지 않는다
-        var legacy = dir.Sub("legacy-real");
-        var alias = dir.Sub("legacy-alias");
-        var moving = Directory.CreateDirectory(Path.Combine(alias, Id(7) + RecordMover.MovingSuffix)).FullName;
-        File.WriteAllText(Path.Combine(moving, RecordMover.Marker), "");
-        var log = new MoveLog("new", dir.Sub("from-a"), alias, [Id(7)], new Dictionary<string, string> { [Id(7)] = "h" }, []);
-        Func<string, string?> resolve = p => RecordFolderRules.Same(p, alias) ? legacy : p;
-        var (interrupted, problem) = RecordMoveService.Recover(new RecordFolders(alias, [], log, [legacy]), alias, resolve);
+        // G4 M13 3·4라운드: 일지가 다른 표기(정션·짧은 이름)로 읽기 전용 위치를 가리켜도 정리하지 않는다.
+        // 일지 자체는 유효하게 만든다(원본이 옛 위치 목록에, 목적지가 지금 위치): 별칭 검사가 없으면 실제로 정리되는지 대조한다
+        (string Alias, string Moving, RecordFolders F) Setup(string name)
+        {
+            var alias = dir.Sub(name + "-alias");
+            var from = dir.Sub(name + "-from");
+            var moving = Directory.CreateDirectory(Path.Combine(alias, Id(7) + RecordMover.MovingSuffix)).FullName;
+            File.WriteAllText(Path.Combine(moving, RecordMover.Marker), "");
+            var log = new MoveLog("new", from, alias, [Id(7)], new Dictionary<string, string> { [Id(7)] = "h" }, []);
+            return (alias, moving, new RecordFolders(alias, [from], log, [dir.Sub(name + "-legacy")]));
+        }
+        var plain = Setup("plain");
+        Assert.Equal((true, (string?)null), RecordMoveService.Recover(plain.F, plain.Alias));   // 대조: 별칭을 풀지 않으면 정리한다
+        Assert.False(Directory.Exists(plain.Moving));
+        var guarded = Setup("guarded");
+        var legacy = guarded.F.ReadOnly![0];
+        Func<string, string?> resolve = p => RecordFolderRules.Same(p, guarded.Alias) ? legacy : p;
+        var (interrupted, problem) = RecordMoveService.Recover(guarded.F, guarded.Alias, resolve);
         Assert.True(interrupted);
         Assert.NotNull(problem);
-        Assert.True(Directory.Exists(moving));
+        Assert.True(Directory.Exists(guarded.Moving));
     }
 
     [Fact]

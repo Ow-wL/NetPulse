@@ -333,16 +333,24 @@ public partial class App : Application
         // - 기본·대체 위치가 옛 위치에 걸리면(사용자가 만든 링크) 쓸 곳이 없다: 측정 시작을 이유와 함께 막는다
         Func<string, string?> resolve = p => SingleInstance.FinalPath(p);
         static string Real(string p) { try { return SingleInstance.FinalPath(p) ?? Path.GetFullPath(p); } catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException) { return p; } }
-        var legacyAll = settings.Current.Records.Legacy;
+        IReadOnlyList<string> legacyAll = settings.Current.Records.Legacy;
         bool conflict = f.Folder is not null && NetPulse.Core.Records.RecordFolderRules.UnderAny(f.Folder, legacyAll, resolve);
         bool reset = false;
-        if (conflict && f.Move is null && problem is null)
+        if (conflict)
         {
-            reset = settings.Update(x => x with { Records = x.Records with { Folder = null } }) == SettingsSaveResult.Saved;
-            if (reset) f = folders.Read();
+            // 옛 위치의 하위 폴더였으면 그 폴더를 읽기 전용 위치로 더해 그 안의 기록을 계속 읽는다 (목록은 위치의 바로 아래만 훑는다, G4 M13 4라운드 중요)
+            var picked = f.Folder!;
+            IReadOnlyList<string> keep = legacyAll.Any(l => string.Equals(Real(l), Real(picked), StringComparison.OrdinalIgnoreCase)) ? legacyAll : [.. legacyAll, picked];
+            if (f.Move is null && problem is null)
+            {
+                reset = settings.Update(x => x with { Records = x.Records with { Folder = null, LegacyFolders = keep } }) == SettingsSaveResult.Saved;
+                if (reset) f = folders.Read();
+            }
+            legacyAll = reset ? settings.Current.Records.Legacy : keep;   // 되돌리지 못했으면 이번 실행에만
         }
         world.SetRecordFolders(conflict ? null : f.Folder, f.Extra);
-        string? writeBlocked = NetPulse.Core.Records.RecordFolderRules.UnderAny(world.DefaultRecordFolder, legacyAll, resolve) || NetPulse.Core.Records.RecordFolderRules.UnderAny(world.FallbackRecordFolder, legacyAll, resolve)
+        // 실제로 쓰는 곳(지금 위치·대체 위치)이 옛 위치에 걸릴 때만 막는다 (사용자가 만든 링크, G4 M13 4라운드)
+        string? writeBlocked = NetPulse.Core.Records.RecordFolderRules.UnderAny(world.CurrentRecordFolder, legacyAll, resolve) || NetPulse.Core.Records.RecordFolderRules.UnderAny(world.FallbackRecordFolder, legacyAll, resolve)
             ? MigrationTexts.WriteBlocked : null;
         var builtIn = new[] { world.CurrentRecordFolder, world.DefaultRecordFolder, world.FallbackRecordFolder }.Concat(f.Extra).Select(Real).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var listed = legacyAll.Where(l => !builtIn.Contains(Real(l))).ToArray();
