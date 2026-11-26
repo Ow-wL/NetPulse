@@ -169,8 +169,12 @@ public sealed class M13MigrationUiTests
                 again.Select("nav.settings");
                 again.WaitDiag(Screen, s => s == "settings", "설정");
                 AppDriver.WaitFor(() => again.Find("settings.records.legacy").Current.Name, n => n.Contains("기본 위치로 되돌렸습니다"), "충돌 안내");
-                M9SettingsTests.ConfirmMove(again, "settings.records.change");
-                var d = again.WaitDiag(x => x, x => M9SettingsTests.RecState(x) is "Done" or "Failed" or "Partial" or "Invalid", "옮기기 끝");
+                // 기본 위치에 옮길 기록이 없으면 확인 대화상자 없이 바로 바꾼다 (M13 최종 게이트: 확인창을 기다리다 시간 초과). 있으면 확인한다
+                again.WaitDiag(x => x.GetProperty("screenDiag").GetProperty("records").GetProperty("changeEnabled").GetBoolean(), b => b, "바꾸기 켜짐");
+                again.Invoke("settings.records.change");
+                var next = again.WaitDiag(x => x, x => x.GetProperty("dialogOpen").GetBoolean() || M9SettingsTests.RecState(x) is "Done" or "Failed" or "Partial" or "Invalid", "확인창 또는 옮기기 끝");
+                if (next.GetProperty("dialogOpen").GetBoolean()) again.Invoke("dialog.confirm");
+                var d = again.WaitDiag(x => x, x => M9SettingsTests.RecState(x) is "Done" or "Failed" or "Partial" or "Invalid" or "Conflict" or "Busy", "옮기기 끝");
                 Assert.Equal("Done", M9SettingsTests.RecState(d));
                 Assert.Equal(dest, SettingsFormat.Load(userData).Settings.Records.Folder);
                 Assert.True(Directory.Exists(Path.Combine(custom, id)));   // 읽기 전용 위치의 기록은 옮기지 않는다

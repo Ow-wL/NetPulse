@@ -540,7 +540,13 @@ public sealed class UpdateService : IDisposable
             await using (var file = folder.CreateNew(r.InstallerName))
             {
                 long total = r.InstallerBytes ?? 0;
-                var progress = new Progress<long>(n => { if (total > 0 && Current(mySeq)) progressText.Text = $"받는 중… {Math.Min(100, n * 100 / total)}%"; });
+                var progress = new Progress<long>(n =>
+                {
+                    if (total <= 0 || !Current(mySeq)) return;
+                    progressText.Text = $"받는 중… {Math.Min(100, n * 100 / total)}%";
+                    // 읽기 이름도 함께 (Fonts.Wrapped가 처음 글로 이름을 정해 두어 화면 읽기 프로그램·UI 자동화가 0%에 머물렀다, M13 최종 게이트)
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(progressText, progressText.Text);
+                });
                 await feed.InstallerAsync(r, file, progress, ct);
             }
             ct.ThrowIfCancellationRequested();

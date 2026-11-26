@@ -35,6 +35,7 @@ public sealed class Ui
     public void Detach()
     {
         Theme.Detach();
+        Lights.Detach();   // 결 타이머가 창이 닫힌 뒤 울리지 않게 (M13 최종 게이트 닫기 충돌)
         Pacer.Detach();
         Effects.Detach();
         Motion.SetReduced(true);

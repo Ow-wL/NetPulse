@@ -164,9 +164,12 @@ public sealed class M8G5Tests
 
     private static long PrivateMb() => Process.GetCurrentProcess().PrivateMemorySize64 / (1024 * 1024);
 
+    /// <summary>문서 만들기 bench의 메모리 예산: 시작 기준선에서 늘어난 전용 메모리 (M13 최종 게이트 뒤 다시 정함, DECISIONS)</summary>
+    private const long ReportBuildGrowthMb = 350;
+
     /// <summary>
     /// 문서 만들기 bench (설계 5절 report-build): 보통(12시간)·최악 사례, 구간(읽기·분석 / 문서 / 안전망 / HTML)마다 5번.
-    /// 기준: 문서 만들기 5번 중 최대(95백분위 대신) 보통 2초·최악 5초, HTML 보통 3 MB·최악 5 MB, 최고 전용 메모리 400 MB.
+    /// 기준: 문서 만들기 5번 중 최대(95백분위 대신) 보통 2초·최악 5초, HTML 보통 3 MB·최악 5 MB, 시작 기준선에서 늘어난 전용 메모리 350 MB (M13 최종 게이트 뒤, 전에는 최고 400 MB).
     /// </summary>
     [Fact]
     public void ReportBuildStaysWithinBudget()
@@ -176,7 +179,11 @@ public sealed class M8G5Tests
         {
             var (typical, worst) = M7Fixtures.BenchReport(userData);
             var roots = M5Fixtures.RecordRoots(userData);
-            long peak = PrivateMb();
+            // 이 시험은 앱이 아니라 시험 실행기 프로세스 안에서 문서를 만든다: 앞서 돈 UI 시험들이 쌓은 메모리가 기준선에 들어간다
+            // (M13 최종 게이트 409 MB, 홀로 돌리면 306 MB). 그래서 시작 기준선(정리 뒤)에서 늘어난 양을 본다 (사용자 결정 "예산을 다시 정하기", 2026-11-26)
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            long baseline = PrivateMb();
+            long peak = baseline;
             var cases = new List<object>();
             var problems = new List<string>();
             foreach (var (name, id, buildLimit, sizeLimit) in new[] { ("typical", typical, 2000L, 3L << 20), ("worst", worst, 5000L, 5L << 20) })
@@ -223,8 +230,8 @@ public sealed class M8G5Tests
                 if (maskedBuild.Max() + maskedCheck.Max() > buildLimit) problems.Add($"{name}: 가린 문서 만들기+안전망 최대 {maskedBuild.Max() + maskedCheck.Max()} ms > {buildLimit}");
                 if (bytes > sizeLimit) problems.Add($"{name}: HTML {bytes} B > {sizeLimit}");
             }
-            Record("bench-report-build", new { cases, peakPrivateMb = peak });
-            if (peak > 400) problems.Add($"최고 전용 메모리 {peak} MB > 400");
+            Record("bench-report-build", new { cases, peakPrivateMb = peak, baselinePrivateMb = baseline, growthMb = peak - baseline });
+            if (peak - baseline > ReportBuildGrowthMb) problems.Add($"문서 만들기로 늘어난 전용 메모리 {peak - baseline} MB > {ReportBuildGrowthMb} (기준선 {baseline} MB, 최고 {peak} MB)");
             Assert.True(problems.Count == 0, string.Join("\n", problems));
         }
         finally { AppDriver.DeleteUserData(userData); }
