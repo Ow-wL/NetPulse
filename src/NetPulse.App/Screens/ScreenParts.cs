@@ -23,9 +23,21 @@ public static class ScreenParts
     /// 초점 위치 비교로는 시스템의 초점 재배치(단추가 빠지며 이동)와 사용자 조작을 가를 수 없어 입력 자체를 본다 (G4 M12 1라운드 4·2라운드 2).
     /// </summary>
     /// <param name="scope">입력을 지켜볼 화면 (지금 창 트리에 붙어 있는 요소. 창의 루트 내용에 건다)</param>
+    // 진행 중인 예약의 정리 (창을 닫을 때 모두 버린다: 2초 타이머가 창이 닫힌 뒤 울리지 않게, G4 M13 8라운드)
+    private static readonly HashSet<Action> pendingFocus = [];
+    private static bool focusClosed;
+
+    /// <summary>창을 닫을 때: 남은 초점 예약을 모두 버리고(타이머 정지·구독 해제) 새 예약을 받지 않는다. UI 스레드에서.</summary>
+    public static void CancelPendingFocus()
+    {
+        focusClosed = true;
+        foreach (var stop in pendingFocus.ToArray()) stop();
+        pendingFocus.Clear();
+    }
+
     public static void FocusWhenReady(Control target, FrameworkElement scope, Func<bool> still)
     {
-        if (!still()) return;
+        if (focusClosed || !still()) return;
         if (target.IsLoaded && target.IsEnabled && target.Focus(FocusState.Programmatic)) return;
         var watch = scope.XamlRoot?.Content as UIElement ?? scope;
         bool done = false;
@@ -45,6 +57,7 @@ public static class ScreenParts
             watch.RemoveHandler(UIElement.KeyDownEvent, key);
             watch.RemoveHandler(UIElement.PointerPressedEvent, pointer);
             timer.Stop();
+            pendingFocus.Remove(Stop);
         }
         void Try()
         {
@@ -63,6 +76,7 @@ public static class ScreenParts
         target.IsEnabledChanged += enabled;
         watch.AddHandler(UIElement.KeyDownEvent, key, true);
         watch.AddHandler(UIElement.PointerPressedEvent, pointer, true);
+        pendingFocus.Add(Stop);
         timer.Start();
     }
 

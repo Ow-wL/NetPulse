@@ -551,6 +551,7 @@ public sealed class SettingsScreen : Screen
             "errors" => "고칠 칸이 있습니다.",
             _ => "진행 중인 진단은 시작할 때의 값으로 끝까지 진행합니다.",
         };
+        AutomationProperties.SetName(diagStatus, diagStatus.Text);   // Fonts.Wrapped는 처음 글로 이름을 정해 둔다 (G4 M13 8라운드)
         diagStatus.Foreground = diagState is "errors" or "failed" ? Ui.Brushes.Bad : diagState == "notPersisted" ? Ui.Brushes.Warn : Ui.Brushes.Muted;
         Context.QueueDiag();
     }

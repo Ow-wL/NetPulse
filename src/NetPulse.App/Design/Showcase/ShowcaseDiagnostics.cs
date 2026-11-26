@@ -23,11 +23,12 @@ public sealed partial class ShowcaseWindow
 {
     private void QueueDiag()
     {
-        if (diagQueued) return;
+        if (diagQueued || closeAllowed) return;   // 닫기로 넘어간 뒤에는 예약하지 않는다 (G4 M13 8라운드: 결 정리가 닫기 직전 진단을 예약했다)
         diagQueued = true;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             diagQueued = false;
+            if (closeAllowed) return;
             try { WriteDiag(); }
             catch (Exception ex) { log.Write("diagFailed", new { type = ex.GetType().Name, message = ex.Message, at = ex.StackTrace?.Split(Environment.NewLine).Take(4) }); }
         });
