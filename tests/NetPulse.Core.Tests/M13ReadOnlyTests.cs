@@ -174,6 +174,29 @@ public sealed class M13ReadOnlyTests : IDisposable
     }
 
     [Fact]
+    public async Task AMoveNeverCarriesAReadOnlyFolderInsideARecord()
+    {
+        // G4 M13 5라운드 차단 2: 옛 위치가 지금 위치의 기록 조각 안에 있으면(일반 폴더) 그 조각을 옮기지 않는다
+        var (svc, world, _, _) = New(dir.Sub("placeholder"));
+        var current = world.CurrentRecordFolder;
+        var piece = M9RecordMoveTests.Make(current, Id(8), 8);
+        var legacy = Directory.CreateDirectory(Path.Combine(piece, "old-records")).FullName;
+        world.SetReadOnlyRecordFolders([legacy]);
+        var r = await svc.RunAsync(MoveKind.New, dir.Sub("dest-nested"), null, TestContext.Current.CancellationToken);
+        Assert.Equal(MoveState.Invalid, r.State);
+        Assert.True(Directory.Exists(legacy));
+
+        // 복구도 읽기 전용 위치를 품은 우리 .moving 폴더는 통째로 지우지 않는다
+        var to = dir.Sub("cleanup-to");
+        var moving = Directory.CreateDirectory(Path.Combine(to, Id(9) + RecordMover.MovingSuffix)).FullName;
+        File.WriteAllText(Path.Combine(moving, RecordMover.Marker), "");
+        var inside = Directory.CreateDirectory(Path.Combine(moving, "kept")).FullName;
+        Assert.Equal(0, RecordMover.CleanupOwnMoving(to, [inside]));
+        Assert.True(Directory.Exists(inside));
+        Assert.Equal(1, RecordMover.CleanupOwnMoving(to));   // 대조: 보호 목록이 없으면 지운다
+    }
+
+    [Fact]
     public void ReadOnlyFoldersStayWriteBlockedButAreListedOnce()
     {
         // G4 M13 3라운드 차단 2: 쓰기 금지는 옛 위치 전체, 기록 목록에는 다른 위치와 겹치지 않는 것만

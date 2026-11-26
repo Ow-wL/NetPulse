@@ -65,6 +65,15 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
         return null;
     }
 
+    /// <summary>경로들 중 읽기 전용 위치와 같거나 그 안이거나 그 위치를 품는 것이 있으면 이유.</summary>
+    private string? TouchesReadOnly(IEnumerable<string> paths)
+    {
+        var f = settings.Read();
+        IReadOnlyList<string> roots = [.. world.ReadOnlyRecordPaths, .. f.ReadOnly ?? []];
+        if (roots.Count == 0) return null;
+        return paths.Any(p => RecordFolderRules.Overlaps(p, roots, resolve)) ? RecordFolderRules.ReadOnlyName + "를 품은 기록은 옮길 수 없습니다 (읽기 전용)." : null;
+    }
+
     /// <summary>실제 경로까지 풀어 같은 폴더인가 (표기·짧은 이름·정션이 달라도).</summary>
     private bool SameReal(string a, string b) => RecordFolderRules.Same(a, b) || RecordFolderRules.Same(resolve(a) ?? a, resolve(b) ?? b);
 
@@ -150,6 +159,8 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
             if (stop.IsCancellationRequested) return Report(MoveState.Stopped, null);
             // 잠근 뒤 다시 판정 [2-3]: 이 결과가 유일한 근거
             var plans = Plans(kind, sources, dest);
+            // 실제로 옮기거나 지울 조각이 읽기 전용 위치와 같거나 그 안이거나 그 위치를 품으면 아무것도 하지 않는다 (G4 M13 5라운드 차단 2: 원본 루트만 보면 조각 안의 옛 위치를 통째로 옮겼다)
+            if (TouchesReadOnly(plans.SelectMany(p => p.Items).SelectMany(i => i.Segments).Select(s => s.Source)) is { } touch) return Report(MoveState.Invalid, touch);
             // 실행 경계에서도: 원본과 목적지가 같은 폴더면 아무것도 하지 않는다 (자기 기록을 "이미 옮겨짐"으로 지우지 않게)
             if (plans.Any(p => SameReal(p.From, p.To))) return Report(MoveState.Invalid, "옮길 원본이 목적지와 같은 폴더입니다.");
             int longest = plans.Length == 0 ? 0 : plans.Max(p => p.LongestRelative);
@@ -217,7 +228,7 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
             return (true, RecordFolderRules.ReadOnlyName + "를 가리키는 옮기기 기록이라 복구하지 않았습니다.");
         var problem = RecordMover.ValidateJournal(m.Kind, m.Step, m.From, m.To, m.Ids, m.Done, currentFolder, f.Extra);
         if (problem is not null) return (true, problem);
-        RecordMover.CleanupOwnMoving(m.To);
+        RecordMover.CleanupOwnMoving(m.To, f.ReadOnly, resolve);
         return (true, null);
     }
 

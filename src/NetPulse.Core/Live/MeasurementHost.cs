@@ -173,6 +173,16 @@ public sealed class MeasurementHost : IAsyncDisposable
 
     public bool StartsBlocked { get { lock (gate) return startsBlocked; } }
 
+    private string? fixedBlock;
+
+    /// <summary>
+    /// 이 실행이 끝날 때까지 측정 시작을 막는다 (G4 M13 5라운드 차단 1: 쓸 기록 위치가 읽기 전용 위치에 걸림). <see cref="UnblockStarts"/>(세션 종료 취소·설치 실패)로 풀리지 않는다.
+    /// 시작을 누르면 <paramref name="reason"/>을 보인다.
+    /// </summary>
+    public void BlockStartsForThisRun(string reason) { lock (gate) fixedBlock = reason; }
+
+    public string? FixedBlockReason { get { lock (gate) return fixedBlock; } }
+
     private CancellationTokenSource idleCts = new();
 
     /// <summary>
@@ -243,8 +253,8 @@ public sealed class MeasurementHost : IAsyncDisposable
         bool explain = false;
         lock (gate)
         {
-            if (state is HostState.Idle && startsBlocked && blockReason is { } reason) { startError = reason; explain = true; }
-            else if (state is not (HostState.Idle) || startsBlocked) return false;
+            if (state is HostState.Idle && (fixedBlock ?? (startsBlocked ? blockReason : null)) is { } reason) { startError = reason; explain = true; }
+            else if (state is not (HostState.Idle) || startsBlocked || fixedBlock is not null) return false;
         }
         if (explain) { Publish(); return false; }
         // 작업 문의 표를 받고 시작한다 (G4 M9 1라운드 a1): 옮기기가 독점을 얻으면 이 표가 끝나기(측정 중 상태 게시)를 기다린 뒤
@@ -254,7 +264,7 @@ public sealed class MeasurementHost : IAsyncDisposable
         {
             lock (gate)
             {
-                if (state is not (HostState.Idle) || startsBlocked) return false;
+                if (state is not (HostState.Idle) || startsBlocked || fixedBlock is not null) return false;
                 startError = "기록을 옮기는 중에는 측정을 시작할 수 없습니다.";
             }
             Publish();
@@ -264,7 +274,7 @@ public sealed class MeasurementHost : IAsyncDisposable
         CancellationTokenSource leavingIdle;
         lock (gate)
         {
-            if (state is not (HostState.Idle) || startsBlocked) return false;
+            if (state is not (HostState.Idle) || startsBlocked || fixedBlock is not null) return false;
             profile = Current(profiles) ?? throw new InvalidOperationException("측정 설정이 없습니다.");
             state = HostState.Starting;
             startError = null;

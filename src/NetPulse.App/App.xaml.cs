@@ -189,7 +189,7 @@ public partial class App : Application
         var recordStartup = StartRecords(world, settings, folders, load, log);
         var workGate = new RecordWorkGate();
         host = new MeasurementHost(world, options.UserData, new HostOptions { AppVersion = version, HoldStart = options.HoldStart, WorkGate = workGate });
-        if (recordStartup.WriteBlocked is { } blockedWhy) host.TryBlockStartsWhileIdle(blockedWhy);   // 쓸 기록 위치가 옛 앱 위치에 걸림 (G4 M13 3라운드 차단 2)
+        if (recordStartup.WriteBlocked is { } blockedWhy) host.BlockStartsForThisRun(blockedWhy);   // 쓸 기록 위치가 옛 앱 위치에 걸림: 세션 종료 취소로도 풀리지 않게 (G4 M13 3·5라운드)
         var recent = new RecentRecords(new RecordLibrary(() => world.RecordPaths, options.HoldAnalysis, options.HoldList) { WorkGate = workGate });
         var memos = new RecordMemos(host.Notes, () => world.Now)
         {

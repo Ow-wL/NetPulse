@@ -177,6 +177,12 @@ public sealed class M5HostTests : IDisposable
         Assert.True(host.IdleNow);
         Assert.False(host.IdleToken.IsCancellationRequested);
 
+        // 이 실행 동안의 막기는 세션 종료 취소(UnblockStarts)로 풀리지 않는다 (G4 M13 5라운드 차단 1)
+        host.BlockStartsForThisRun("기록 위치");
+        host.UnblockStarts();
+        Assert.False(await host.StartAsync());
+        Assert.Equal("기록 위치", host.Snapshot.StartError);
+
         // 측정 설정이 없는 첫 실행도 측정하지 않는 상태다 (G4 M13 1라운드 중요 2)
         var (fresh, _) = NewHost(Load("steady"), userData: dir.Sub("block-noprofile"));
         Assert.Equal(HostState.NoProfile, fresh.Snapshot.State);

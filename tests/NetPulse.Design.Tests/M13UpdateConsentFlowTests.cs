@@ -68,7 +68,7 @@ public sealed class M13UpdateConsentFlowTests
     [Fact]
     public void AFailedTurnOnNeverSilentlyComesBackOn()
     {
-        foreach (var before in new bool?[] { null, false })
+        foreach (var before in Befores)   // 이전 값이 켜짐인 경우도 (되돌린 값이 켜짐이면 표식이 없을 때 알려야 한다, G4 5라운드)
         foreach (var save in Modes)
         foreach (var rollback in Modes)
         foreach (bool marker in new[] { false, true })

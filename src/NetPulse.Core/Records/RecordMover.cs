@@ -267,7 +267,8 @@ public static class RecordMover
     /// 목적지의 우리 <c>.moving</c> 폴더를 지운다 (다음 실행 복구, B3 흐름 9). 남의 것은 건드리지 않는다.
     /// 최종 이름으로 바꾼 뒤 표시를 지우기 전에 끊긴 조각 폴더의 표시 파일도 지운다.
     /// </summary>
-    public static int CleanupOwnMoving(string to)
+    /// <param name="protect">지우면 안 되는 위치 (읽기 전용). 이 위치와 겹치는 <c>.moving</c> 폴더는 통째로 지우지 않는다 (G4 M13 5라운드 차단 2)</param>
+    public static int CleanupOwnMoving(string to, IReadOnlyList<string>? protect = null, Func<string, string?>? resolve = null)
     {
         int n = 0;
         try
@@ -276,6 +277,7 @@ public static class RecordMover
             foreach (var d in Directory.EnumerateDirectories(to, "*" + MovingSuffix))
             {
                 if (!IsOurs(d)) continue;
+                if (protect is { Count: > 0 } && RecordFolderRules.Overlaps(d, protect, resolve)) continue;
                 try { Directory.Delete(d, recursive: true); n++; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }

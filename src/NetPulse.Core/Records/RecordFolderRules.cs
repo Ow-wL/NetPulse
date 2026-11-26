@@ -114,6 +114,15 @@ public static partial class RecordFolderRules
         return list.Any(r => { var rr = Resolved(r, resolve); return Same(real, rr) || Inside(real, rr); });
     }
 
+    /// <summary>
+    /// <paramref name="path"/>가 <paramref name="roots"/> 중 하나와 같거나 그 안이거나, 그 위치를 안에 품는가 (G4 M13 5라운드: 통째로 옮기거나 지울 폴더의 검사).
+    /// </summary>
+    public static bool Overlaps(string path, IEnumerable<string> roots, Func<string, string?>? resolve = null)
+    {
+        var list = roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToArray();
+        return UnderAny(path, list, resolve) || list.Any(r => UnderAny(r, [path], resolve));
+    }
+
     /// <summary>있는 가장 가까운 위 폴더까지 풀고 나머지를 붙인다.</summary>
     private static string Resolved(string path, Func<string, string?> resolve)
     {
