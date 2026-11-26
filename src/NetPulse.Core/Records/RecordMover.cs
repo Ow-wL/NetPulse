@@ -284,6 +284,8 @@ public static class RecordMover
             foreach (var d in Directory.EnumerateDirectories(to))
             {
                 if (RecordCatalog.SegmentId(Path.GetFileName(d)) is null || !IsOurs(d)) continue;
+                // 읽기 전용 위치(또는 그 안)의 조각이면 표식도 건드리지 않는다 (G4 M13 6라운드: 목적지는 그 위의 일반 폴더일 수 있다)
+                if (protect is { Count: > 0 } && RecordFolderRules.UnderAny(Path.Combine(d, Marker), protect, resolve)) continue;
                 try { File.Delete(Path.Combine(d, Marker)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }

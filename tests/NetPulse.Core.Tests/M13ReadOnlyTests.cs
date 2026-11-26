@@ -182,6 +182,7 @@ public sealed class M13ReadOnlyTests : IDisposable
         var piece = M9RecordMoveTests.Make(current, Id(8), 8);
         var legacy = Directory.CreateDirectory(Path.Combine(piece, "old-records")).FullName;
         world.SetReadOnlyRecordFolders([legacy]);
+        Assert.NotNull(svc.Preview(MoveKind.New, dir.Sub("dest-nested")).Reason);   // 확인 대화상자 전에도 거절
         var r = await svc.RunAsync(MoveKind.New, dir.Sub("dest-nested"), null, TestContext.Current.CancellationToken);
         Assert.Equal(MoveState.Invalid, r.State);
         Assert.True(Directory.Exists(legacy));
@@ -194,6 +195,23 @@ public sealed class M13ReadOnlyTests : IDisposable
         Assert.Equal(0, RecordMover.CleanupOwnMoving(to, [inside]));
         Assert.True(Directory.Exists(inside));
         Assert.Equal(1, RecordMover.CleanupOwnMoving(to));   // 대조: 보호 목록이 없으면 지운다
+
+        // 최종 이름으로 바뀐 조각의 표식: 유효한 일지의 목적지가 일반 폴더여도, 그 아래 읽기 전용으로 등록된 조각의 표식은 남긴다 (G4 M13 6라운드 차단)
+        (string To, string Kept, string Cleared, RecordFolders F) Setup(string name)
+        {
+            var dest = dir.Sub(name + "-to");
+            var from = dir.Sub(name + "-from");
+            var kept = M9RecordMoveTests.Make(dest, Id(10), 10);
+            var cleared = M9RecordMoveTests.Make(dest, Id(11), 11);
+            File.WriteAllText(Path.Combine(kept, RecordMover.Marker), "");
+            File.WriteAllText(Path.Combine(cleared, RecordMover.Marker), "");
+            var log = new MoveLog("new", from, dest, [Id(10), Id(11)], new Dictionary<string, string>(), []);
+            return (dest, kept, cleared, new RecordFolders(dest, [from], log, [kept]));
+        }
+        var s = Setup("marker");
+        Assert.Equal((true, (string?)null), RecordMoveService.Recover(s.F, s.To, p => p));
+        Assert.True(File.Exists(Path.Combine(s.Kept, RecordMover.Marker)));      // 읽기 전용 조각은 그대로
+        Assert.False(File.Exists(Path.Combine(s.Cleared, RecordMover.Marker)));  // 보호되지 않은 조각은 정리
     }
 
     [Fact]

@@ -99,6 +99,8 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
         long bytes = 0;
         var conflicts = new List<string>();
         var all = Plans(kind, sources, dest);
+        // 실행 때와 같은 겹침 검사를 확인 대화상자 전에도 (G4 M13 6라운드 사소: 확인을 누른 뒤에야 거절되지 않게)
+        if (TouchesReadOnly(all.SelectMany(p => p.Items).SelectMany(i => i.Segments).Select(s => s.Source)) is { } touch) return (0, 0, touch, []);
         foreach (var plan in all)
         {
             bytes += plan.Bytes; longest = Math.Max(longest, plan.LongestRelative);
