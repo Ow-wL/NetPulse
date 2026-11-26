@@ -2255,3 +2255,25 @@ G4 3라운드도 REVISE(`.loop/reviews/m13-g4-r1~r3`). 규칙대로 멈추고 �
 - PDF: 1.1.0은 Edge headless 인쇄(머리말·꼬리말 없음, 임시 프로필). 만든 PDF는 문서 속성·풀어낸 내용에서 사용자 이름·로컬 경로를 검사하고, 들어간 글꼴을 확인한다. M14에서 빌드에 넣을 때 판을 고정한 Chromium·글꼴(Playwright 등)을 다시 검토한다.
 - `SHA256SUMS.txt`·`release.json`은 게이트 산출물 그대로 (배포 검사·CI가 다섯 파일만 허용). 가이드 HTML·PDF는 릴리스 초안에 따로 붙이고 해시는 릴리스 본문에 적는다. 앱 업데이트(U4)는 설치 파일 줄만 보므로 충돌 없음. 불변 릴리스면 초안에 모두 올리고 검수한 뒤 게시.
 - 캡처는 게이트가 끝난 뒤 사용자 허락을 받고 X의 exe로 데모 모드·창만 찍는다 (README 캡처 U3와 함께).
+
+## 2026-11-27 · M13 최종 게이트 실패와 닫기 충돌 원인 (사용자 결정)
+
+최종 게이트(`6cbf7ca`, 전체 UI·low·설치판, 방해 금지): UI 1036/1040, 설치판 시험 통과. 실패 4건과 대응 (`41f06a7`):
+
+| 실패 | 원인 | 대응 |
+| --- | --- | --- |
+| `M13MigrationUiTests.ARecordFolderInsideTheOldAppsFolderIsResetToTheDefault` | 시험: 옮길 기록이 없으면 확인창 없이 바로 바뀜 | 두 경로를 받음, 다른 끝 상태는 바로 드러냄 |
+| `M13UpdateTests.CancellingADownloadStopsItAndLeavesNoAttemptFolder` | 앱: 진행률 글의 읽기 이름이 처음 "0%"로 고정 (`Fonts.Wrapped`가 처음 글로 이름을 정함) | 진행률과 함께 이름 갱신. 같은 꼴인 진단 화면 도구 상태도 (GPT 검토가 찾음) |
+| `M8G5Tests.ReportBuildStaysWithinBudget` 409 MB > 400 | 시험이 앱이 아니라 시험 실행기 프로세스를 잼: 앞선 UI 시험이 쌓은 메모리가 들어감 (게이트마다 294→387→409, 홀로 306) | 사용자 결정 "예산을 다시 정하기": 시작 기준선(정리 뒤)에서 늘어난 양 350 MB (홀로 246~249 MB, 옛 400 MB ≈ 늘어난 양 341~343 MB). 앱 프로세스를 재는 리포트 화면 bench 400 MB는 그대로 |
+| `M6FlowTests.ClosingDuringAThemeRevealExitsCleanly` 0xC000027B | 아래 | 아래 |
+
+닫기 충돌 (M7부터 열려 있던 문제, 사용자 결정 "이번에 원인 찾기"):
+
+- 지난 게이트의 닫기 충돌 10건은 두 무리였다: 부품 전시 창 7건 `combase.dll` `0x1382e6`(주로 테마 전환 직후), 실제 앱 창 3건 `0xabfa`.
+- 사용자 허락으로 노트북에 `ClutchLink.exe` 전용 WER 전체 덤프를 켜고(최대 3개), 같은 판(`6cbf7ca`)으로 `M6FlowTests` ×5: 140번 중 3번 재현, 덤프 3개.
+- 데스크톱 WinDbg(이미 설치돼 있었음)·Microsoft 기호로 본 결과: `STOWED_EXCEPTION_80004003_CoreMessagingXP.dll!DispatcherQueueTimer::TimerCallback`, 스택은 `DispatcherQueueController::ShutdownQueue` 안 (창을 닫은 뒤 앱 종료가 큐를 정리하는 중에 남은 타이머가 울림). 앱이 단일 파일이라 SOS로 관리 힙은 보지 못함.
+- 그 경로에서 남는 타이머: `Lights`의 결(grain) 다시 만들기 333 ms 타이머. 테마·모드가 바뀌면 예약되는데 `Ui.Detach()`가 멈추지 않았다 (Theme·Pacer·Effects만). 고침: `Lights.Detach()`(타이머 정지·만들기 무효·다시 예약 안 함)를 `Ui.Detach()`가 부름.
+- 확인: 고친 판(`41f06a7`)으로 같은 조건 `M6FlowTests` ×5: 140/140 통과, 새 덤프 0 (고치기 전 3/140). 0번이 우연일 확률은 약 5%.
+- 덤프 설정은 끝난 뒤 그 항목만 지워 되돌림 (원래 있던 다른 앱 항목은 그대로). 덤프 파일은 노트북 시험 폴더 밖·데스크톱 임시 폴더에만 있고 저장소에는 넣지 않음.
+- 실제 앱 창 무리(`0xabfa`)는 이번에 재현·확인하지 않았다. 같은 큐 정리 중 타이머일 수 있으나 덤프가 없어 원인 미확정 (최종 게이트에서 다시 보고, 나면 같은 방법으로 덤프).
+- 실수 기록: 처음 덤프 폴더를 노트북 게이트 저장소 안에 만들어 다음 실행이 "작업트리가 깨끗하지 않음"으로 멈췄다. 저장소 밖으로 옮김.
