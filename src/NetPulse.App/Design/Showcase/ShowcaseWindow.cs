@@ -558,12 +558,13 @@ public sealed partial class ShowcaseWindow : Window
         try { await beforeClose(); }
         finally
         {
+            // 정리 전에 닫기로 넘어갔음을 표시한다: 아래 정리(결 정리의 완료 알림 등)가 진단을 새로 예약하지 않게 (G4 M13 9라운드)
+            closeAllowed = true;
             // 창이 닫힌 뒤 울릴 수 있는 타이머를 먼저 멈춘다 (닫기 충돌 0xC000027B의 원인, M13 최종 게이트·G4 8라운드)
             toasts.StopAll();
             selfTestTimer.Stop();
             ScreenParts.CancelPendingFocus();
             ui.Detach();   // OS 이벤트·렌더링 구독·진행 중인 전환·모션을 정리한 뒤 닫는다
-            closeAllowed = true;
             Close();
         }
     }

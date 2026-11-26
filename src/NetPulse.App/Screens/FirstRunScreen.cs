@@ -92,6 +92,13 @@ public sealed class FirstRunScreen : Screen
     public override void Render(HostSnapshot snapshot) => RenderDetection();
 
     /// <summary>숨김·닫기: 느림 안내 타이머를 멈춘다 (창이 닫힌 뒤 울리지 않게). 닫는 중이면 탐지도 취소한다 (G4 M13 8라운드).</summary>
+    /// <summary>창을 닫을 때 (숨김 상태와 무관하게 닫기 단계에서): 느림 타이머 정지, 탐지 취소 (G4 M13 9라운드).</summary>
+    public void StopForClose()
+    {
+        slowTimer.Stop();
+        detectCancel?.Cancel();
+    }
+
     protected override void OnSuspend()
     {
         slowTimer.Stop();
@@ -105,6 +112,7 @@ public sealed class FirstRunScreen : Screen
 
     private async void Detect()
     {
+        if (Context.IsClosing()) return;   // 닫는 중에는 새 탐지·타이머를 시작하지 않는다 (G4 M13 9라운드)
         detectCancel?.Cancel();
         detectCancel = new CancellationTokenSource();
         detecting = true;

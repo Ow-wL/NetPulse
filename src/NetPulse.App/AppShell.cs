@@ -495,6 +495,7 @@ public sealed partial class AppShell : Window
             CloseStep(() => log.Write("closeStep", new { step = "detach", thread = Environment.CurrentManagedThreadId }));
             CloseStep(toasts.StopAll);
             CloseStep(ScreenParts.CancelPendingFocus);   // 초점 복원 2초 타이머 (G4 M13 8라운드)
+            CloseStep(() => (screens.Prepared("firstrun") as FirstRunScreen)?.StopForClose());   // 탐지 느림 타이머·탐지 (트레이에 숨긴 채 닫아도, G4 M13 9라운드)
             CloseStep(selfTestTimer.Stop);
             CloseStep(() => tray?.Dispose());
             CloseStep(ui.Detach);
