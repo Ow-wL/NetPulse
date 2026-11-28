@@ -190,6 +190,7 @@ public sealed class M5MatrixTests
         var report = data.GetProperty("report");
         var problems = new List<string>();
         foreach (var t in report.GetProperty("trimmed").EnumerateArray()) problems.Add("글자 잘림 " + t.GetString());
+        foreach (var t in report.GetProperty("overflowed").EnumerateArray()) problems.Add("글자 넘침 " + t.GetString());   // 말줄임표 없이 잘린 한 줄 글 (M13 최종 게이트 시각 검토)
         foreach (var o in report.GetProperty("overlaps").EnumerateArray()) problems.Add("겹침 " + o.GetString());
         foreach (var item in report.GetProperty("items").EnumerateArray())
         {

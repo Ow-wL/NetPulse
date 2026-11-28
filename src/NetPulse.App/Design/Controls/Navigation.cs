@@ -205,7 +205,8 @@ public sealed class SettingToggle : ToggleButton
         var row = new Grid { ColumnSpacing = Space.S4, Padding = new Thickness(0, Space.S2, 0, Space.S2) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = Fonts.Text(label, Typography.Body, ui.Brushes.Ink);
+        // 이름은 남은 폭에서 줄을 바꾼다 (한 줄이면 '아주 크게'·150%에서 리포트 메모 스위치 이름의 끝이 잘렸다, M13 최종 게이트 시각 검토)
+        var text = Fonts.Wrapped(label, Typography.Body, ui.Brushes.Ink);
         text.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(text);
         Grid.SetColumn(track, 1);

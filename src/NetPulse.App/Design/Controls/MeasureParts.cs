@@ -25,7 +25,9 @@ public sealed class GlassTextBox : GroupPanel
     {
         this.ui = ui;
         var stack = new StackPanel { Spacing = Space.S1 };
-        stack.Children.Add(Fonts.Text(label, Typography.Label, ui.Brushes.Muted));
+        // 이름표는 칸보다 길어도 다 보인다: 묶음 폭을 칸 폭으로 고정하면 '아주 크게'에서 "측정 시간 (분)"의 끝이 잘렸다 (M13 최종 게이트 시각 검토).
+        // 좁은 곳에서는 줄을 바꾼다
+        stack.Children.Add(Fonts.Wrapped(label, Typography.Label, ui.Brushes.Muted));
         Box = new TextBox
         {
             Text = text,
@@ -69,7 +71,7 @@ public sealed class GlassTextBox : GroupPanel
         row.Children.Add(alert);
         Grid.SetColumn(error, 1);
         row.Children.Add(error);
-        if (!double.IsNaN(width)) stack.Width = width;
+        if (!double.IsNaN(width)) row.Width = width;   // 오류 글만 칸 폭 안에서 줄을 바꾼다
         AutomationProperties.SetAutomationId(row, automationId + ".error");
         errorRow = row;
         stack.Children.Add(row);

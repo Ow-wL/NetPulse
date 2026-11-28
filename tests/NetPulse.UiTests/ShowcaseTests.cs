@@ -150,6 +150,7 @@ public sealed class ShowcaseTests
         var report = app.WaitSelfTest("layout").GetProperty("report");
         var trimmed = report.GetProperty("trimmed").EnumerateArray().Select(e => e.GetString()).ToArray();
         var overlaps = report.GetProperty("overlaps").EnumerateArray().Select(e => e.GetString()).ToArray();
+        var overflowed = report.GetProperty("overflowed").EnumerateArray().Select(e => e.GetString()).ToArray();
         var problems = new List<string>();
         foreach (var item in report.GetProperty("items").EnumerateArray())
         {
@@ -161,6 +162,7 @@ public sealed class ShowcaseTests
             if (!inScroll && Math.Abs(vh - h) > 1) problems.Add($"{id} 세로 잘림 {vh:0}/{h:0}");
         }
         Assert.True(trimmed.Length == 0, "글자 잘림: " + string.Join(", ", trimmed));
+        Assert.True(overflowed.Length == 0, "글자 넘침: " + string.Join(", ", overflowed));
         Assert.True(overlaps.Length == 0, "겹침: " + string.Join(", ", overlaps));
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         Assert.Equal(0, app.Close());

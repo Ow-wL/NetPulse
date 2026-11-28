@@ -21,6 +21,7 @@ public static class LayoutProbe
         var interactive = new List<(string Id, Rect Bounds, int Layer)>();
         int layer = 0;
         var trimmed = new List<string>();
+        var overflowed = new List<string>();
         var rootRect = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
         void Walk(DependencyObject node, Rect clip, bool inScroll)
         {
@@ -37,6 +38,7 @@ public static class LayoutProbe
                 var bounds = fe.TransformToVisual(root).TransformBounds(new Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
                 var id = AutomationProperties.GetAutomationId(fe);
                 if (fe is TextBlock { IsTextTrimmed: true } tb) trimmed.Add(id.Length > 0 ? id : tb.Text);
+                else if (fe is TextBlock plain && Overflows(plain)) overflowed.Add(id.Length > 0 ? id : plain.Text);
                 if (id.Length > 0 && AutomationProperties.GetAccessibilityView(fe) != AccessibilityView.Raw)
                 {
                     var visible = Intersect(bounds, clip);
@@ -64,7 +66,26 @@ public static class LayoutProbe
                 var r = Intersect(interactive[a].Bounds, interactive[b].Bounds);
                 if (r.Width > 1 && r.Height > 1) overlaps.Add(interactive[a].Id + "|" + interactive[b].Id);
             }
-        return new { root = new { w = root.ActualWidth, h = root.ActualHeight }, items, trimmed, overlaps };
+        return new { root = new { w = root.ActualWidth, h = root.ActualHeight }, items, trimmed, overflowed, overlaps };
+    }
+
+    /// <summary>
+    /// 말줄임표 없이 넘쳐 잘린 한 줄 글 (M13 최종 게이트 시각 검토: '아주 크게'에서 "측정 시간 (분)"·리포트 메모 스위치 이름이
+    /// 끝이 잘렸는데 <see cref="TextBlock.IsTextTrimmed"/>는 말줄임표가 있을 때만 참이라 검사를 통과했다).
+    /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 재어 배치된 폭보다 넓으면 넘침이다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
+    /// </summary>
+    private static bool Overflows(TextBlock tb)
+    {
+        if (tb.TextWrapping != TextWrapping.NoWrap || tb.TextTrimming != TextTrimming.None) return false;
+        if (string.IsNullOrEmpty(tb.Text) || tb.Inlines.Count > 1 || tb.ActualWidth <= 0) return false;
+        var probe = new TextBlock
+        {
+            Text = tb.Text, FontFamily = tb.FontFamily, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontStyle = tb.FontStyle,
+            FontStretch = tb.FontStretch, CharacterSpacing = tb.CharacterSpacing, Padding = tb.Padding, TextLineBounds = tb.TextLineBounds,
+            OpticalMarginAlignment = tb.OpticalMarginAlignment, IsTextScaleFactorEnabled = tb.IsTextScaleFactorEnabled,
+        };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return probe.DesiredSize.Width > tb.ActualWidth + 1;
     }
 
     public static Rect Intersect(Rect a, Rect b)
