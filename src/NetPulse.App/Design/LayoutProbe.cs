@@ -18,6 +18,9 @@ public static class LayoutProbe
     /// <param name="overlays">겹쳐 뜨는 층(알림 등): 그 안의 요소는 그 층 안의 요소끼리만 겹침을 본다 (내용 위에 뜨는 것이 설계이므로)</param>
     public static object Report(FrameworkElement root, DependencyObject? skip, IReadOnlyList<DependencyObject>? overlays = null)
     {
+        // 밀린 배치를 먼저 끝낸다: 실시간 타임라인은 시각 글을 다시 만들어 붙이므로, 배치 전에 재면 새 글의 배치 칸이 0이라
+        // 거짓 넘침이 된다 (M13 부분 실행: 측정 중 장면의 "오후 1:20:30 (칸 0 < 글 72)", 캡처에는 끝까지 보임)
+        root.UpdateLayout();
         var items = new List<object>();
         var interactive = new List<(string Id, Rect Bounds, int Layer)>();
         int layer = 0;
@@ -77,7 +80,8 @@ public static class LayoutProbe
     /// (G4 12라운드), 글이 받은 배치 칸(layout slot)과 조상이 자르는 오른쪽 끝(배치 칸보다 큰 조상, 스크롤·명시적 Clip)에 견준다.
     /// 세로로 보이지 않는 글(스크롤 밖)은 조상 자름을 보지 않는다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
     /// 조상이 자르는 끝은 그 조상의 배치 칸 위치로 잰다: 칸보다 큰 요소를 가운데·오른쪽 정렬하면 요소 자신은 칸 왼쪽 밖에서 시작하므로
-    /// 요소 위치로 재면 끝이 실제보다 왼쪽이 된다 (M13 부분 실행: 고대비 150%의 타임라인 시각을 거짓으로 잡음).
+    /// 요소 위치로 재면 끝이 실제보다 왼쪽이 된다. (M13 부분 실행의 고대비 150% 타임라인 시각 경보는 이것이 아니라
+    /// 배치 전에 잰 새 글 때문이었다: <see cref="Report"/> 첫머리의 UpdateLayout.)
     /// 조상이 자르는지는 배치된 실제 폭(<see cref="FrameworkElement.ActualWidth"/>)과 여백을 뺀 배치 칸으로 가른다:
     /// <see cref="UIElement.DesiredSize"/>는 부모가 준 폭으로 줄여 저장되어 칸보다 큰 조상을 놓친다 (G4 13라운드).
     /// 글의 끝과 높이는 글 사각형 전체를 루트 좌표로 바꿔 잰다: Viewbox처럼 줄여 보이는 조상 안에서는 로컬 폭을 더하면 안 된다 (G4 13라운드).
