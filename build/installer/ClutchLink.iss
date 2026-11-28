@@ -55,9 +55,9 @@ OutputBaseFilename={#AppName}-{#AppVersion}-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; 마법사 그림 (환영·마침 왼쪽, 안쪽 쪽·제거 창 오른쪽 위). 화면 배율별 크기, 만든 방법은 README "마법사 그림"
-WizardImageFile=images\wizard-164x314.bmp,images\wizard-192x386.bmp,images\wizard-246x459.bmp,images\wizard-273x556.bmp,images\wizard-328x604.bmp,images\wizard-355x700.bmp,images\wizard-410x797.bmp
-WizardSmallImageFile=images\wizard-small-55x55.bmp,images\wizard-small-64x68.bmp,images\wizard-small-83x80.bmp,images\wizard-small-92x97.bmp,images\wizard-small-110x106.bmp,images\wizard-small-119x123.bmp,images\wizard-small-138x140.bmp
+; 마법사 그림 (환영·마침 화면 왼쪽, 안쪽 화면 오른쪽 위). 화면 배율별 크기, 만든 방법은 README "마법사 그림". 제거 창은 SetupIconFile 아이콘
+WizardImageFile=images\wizard-164x314.bmp,images\wizard-202x386.bmp,images\wizard-240x459.bmp,images\wizard-290x556.bmp,images\wizard-315x604.bmp,images\wizard-366x700.bmp,images\wizard-416x797.bmp
+WizardSmallImageFile=images\wizard-small-58x58.bmp,images\wizard-small-71x71.bmp,images\wizard-small-85x85.bmp,images\wizard-small-103x103.bmp,images\wizard-small-112x112.bmp,images\wizard-small-129x129.bmp,images\wizard-small-147x147.bmp
 SetupLogging=yes
 ShowLanguageDialog=no
 LanguageDetectionMethod=none

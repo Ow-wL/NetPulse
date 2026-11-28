@@ -23,8 +23,8 @@ M13 설계 B. `build/build.ps1`이 단일 파일 exe를 만든 뒤 같은 입력
 
 ## 마법사 그림
 
-- 환영·마침 화면 왼쪽의 큰 그림(`WizardImageFile`)과 안쪽 화면·제거 창 오른쪽 위의 작은 그림(`WizardSmallImageFile`). 앱 아이콘(`src/NetPulse.App/Assets/ClutchLink.ico`)과 앱 화면과 같은 어두운 배경·오로라 빛·유리 판.
-- Inno Setup 6 권장 크기 7가지씩 (100~250%): 마법사가 화면 배율에 가장 가까운 것을 고른다.
+- 환영·마침 화면 왼쪽의 큰 그림(`WizardImageFile`)과 안쪽 화면 오른쪽 위의 작은 그림(`WizardSmallImageFile`, 정사각형). 제거 진행 창은 그림 대신 설치 파일 아이콘(`SetupIconFile` = 앱 ICO)을 쓴다. 앱 아이콘(`src/NetPulse.App/Assets/ClutchLink.ico`)과 앱 화면과 같은 어두운 배경·오로라 빛·유리 판.
+- Inno Setup 6.4.3 도움말의 그림 영역 크기 7가지씩 (기본 글꼴 기준 100~250%: 큰 그림 164×314~416×797, 작은 그림 58×58~147×147). 마법사가 가장 맞는 것을 골라 비율을 지켜 맞춘다.
 - 바꿀 때: `python build/installer/wizard-images.py` (Python 3 + Pillow, Windows 글꼴 Segoe UI Semibold·맑은 고딕). 같은 입력이면 같은 바이트. 나온 BMP를 커밋한다. 빌드는 커밋된 BMP만 쓴다.
 
 ## 고정 값
