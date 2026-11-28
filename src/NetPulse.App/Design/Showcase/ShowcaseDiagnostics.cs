@@ -98,8 +98,8 @@ public sealed partial class ShowcaseWindow
             case "layout": log.Write("selftest", new { kind = "layout", report = LayoutReport() }); break;
             case "snapshot": SnapshotSelfTest(); break;
             case "overflow":   // 넘침 검사가 잘린 한 줄을 잡고 넉넉한 칸의 같은 글은 통과시키는지 (G4 M13 12라운드)
-                var (narrow, wide) = LayoutProbe.SelfCheck(root);
-                log.Write("selftest", new { kind = "overflow", narrow, wide });
+                var (narrow, wide, clipped, scaled) = LayoutProbe.SelfCheck(root);
+                log.Write("selftest", new { kind = "overflow", narrow, wide, clipped, scaled });
                 break;
             default: log.Write("selftest", new { kind = options.SelfTest, error = "unknown" }); break;
         }

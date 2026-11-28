@@ -204,9 +204,11 @@ public sealed class Banner : GroupPanel
 /// <summary>화면 머리 (M5): 작은 위 글, 제목, 오른쪽 행동. 스크롤 영역 밖에 둔다.</summary>
 public sealed class PageHeader : GroupPanel
 {
+    private readonly Grid grid;
+
     public PageHeader(Ui ui, string automationId, string? overline, string title, params UIElement[] actions) : base(automationId, title)
     {
-        var grid = new Grid { ColumnSpacing = Space.S4 };
+        grid = new Grid { ColumnSpacing = Space.S4 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = new StackPanel { Spacing = Space.S1, VerticalAlignment = VerticalAlignment.Center };
@@ -220,46 +222,127 @@ public sealed class PageHeader : GroupPanel
         left.Children.Add(Overline);
         left.Children.Add(Title);
         grid.Children.Add(left);
-        Actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S2, VerticalAlignment = VerticalAlignment.Center };
+        Actions = new ActionRow { Spacing = Space.S2, LineSpacing = Space.S2, VerticalAlignment = VerticalAlignment.Center };
         foreach (var a in actions) Actions.Children.Add(a);
         Grid.SetColumn(Actions, 1);
         grid.Children.Add(Actions);
         Children.Add(grid);
-        // 제목과 동작 단추가 한 줄에 다 들어가지 않으면 단추를 제목 아래 줄로 내린다. 한 줄에 두면 별(*) 칸의 제목이 0 폭이 되어
-        // 사라졌다 (M13 부분 실행: '아주 크게' 150%의 기록 화면 제목)
+        // 제목(과 위 글)과 동작 단추가 한 줄에 다 들어가지 않으면 단추를 제목 아래 줄로 내린다. 한 줄에 두면 별(*) 칸의 제목이 0 폭이 되어
+        // 사라졌다 (M13 부분 실행: '아주 크게' 150%의 기록 화면 제목). 아래 줄에서도 넘치면 단추가 다음 줄로 넘어간다 (G4 13라운드)
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.SizeChanged += (_, e) => Reflow(e.NewSize.Width);
-        Actions.SizeChanged += (_, _) => Reflow(grid.ActualWidth);
-        void Reflow(double width)
-        {
-            if (width <= 0) return;
-            double actions = 0;
-            int shown = 0;
-            foreach (var a in Actions.Children)
-                if (a.Visibility == Visibility.Visible) { actions += a.DesiredSize.Width; shown++; }
-            if (shown > 1) actions += Actions.Spacing * (shown - 1);
-            var probe = new TextBlock { Text = Title.Text };
-            Fonts.Apply(probe, Typography.Title);
-            probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            bool stacked = shown > 0 && probe.DesiredSize.Width + grid.ColumnSpacing + actions > width;
-            if (stacked == (Grid.GetRow(Actions) == 1)) return;
-            Grid.SetRow(Actions, stacked ? 1 : 0);
-            Grid.SetColumn(Actions, stacked ? 0 : 1);
-            Grid.SetColumnSpan(Actions, stacked ? 2 : 1);
-            Actions.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-            grid.RowSpacing = stacked ? Space.S3 : 0;   // 한 줄일 때는 빈 둘째 줄 간격이 생기지 않게
-        }
+        grid.SizeChanged += (_, _) => Reflow();
+        Actions.SizeChanged += (_, _) => Reflow();
     }
 
     public TextBlock Overline { get; }
     public TextBlock Title { get; }
-    public StackPanel Actions { get; }
+    public ActionRow Actions { get; }
 
     public void SetOverline(string? text)
     {
         Overline.Text = text ?? "";
         Overline.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        Reflow();
+    }
+
+    /// <summary>한 줄(제목 | 단추)인지 두 줄(제목 / 단추)인지 정한다. 단추 폭은 줄바꿈 없는 자연 폭으로 재서 판단이 오가지 않는다.</summary>
+    private void Reflow()
+    {
+        double width = grid.ActualWidth;
+        if (width <= 0) return;
+        double actions = Actions.NaturalWidth;
+        double text = Natural(Title, Typography.Title);
+        if (Overline.Visibility == Visibility.Visible) text = Math.Max(text, Natural(Overline, Typography.Caption));
+        bool stacked = actions > 0 && text + grid.ColumnSpacing + actions > width;
+        if (stacked == (Grid.GetRow(Actions) == 1)) return;
+        Grid.SetRow(Actions, stacked ? 1 : 0);
+        Grid.SetColumn(Actions, stacked ? 0 : 1);
+        Grid.SetColumnSpan(Actions, stacked ? 2 : 1);
+        Actions.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        grid.RowSpacing = stacked ? Space.S3 : 0;   // 한 줄일 때는 빈 둘째 줄 간격이 생기지 않게
+    }
+
+    private static double Natural(TextBlock source, TypeStyle style)
+    {
+        var probe = new TextBlock { Text = source.Text };
+        Fonts.Apply(probe, style);
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return probe.DesiredSize.Width;
+    }
+}
+
+/// <summary>
+/// 화면 머리 동작 단추 줄: 폭이 넉넉하면 가로 StackPanel과 같게 놓고(보이는 단추 사이만 간격, 줄 높이로 배치),
+/// 줄 폭을 넘으면 다음 줄로 넘긴다 (G4 M13 13라운드: 둘째 줄에서도 단추 합이 창보다 넓으면 잘렸다).
+/// </summary>
+public sealed class ActionRow : Panel
+{
+    public double Spacing { get; set; }
+    public double LineSpacing { get; set; }
+
+    /// <summary>모든 보이는 단추를 한 줄에 놓을 때의 폭 (마지막 측정 기준).</summary>
+    public double NaturalWidth { get; private set; }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        double natural = 0;
+        int shown = 0;
+        foreach (var c in Children)
+        {
+            c.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (c.Visibility == Visibility.Collapsed) continue;
+            natural += c.DesiredSize.Width;
+            shown++;
+        }
+        NaturalWidth = shown > 1 ? natural + Spacing * (shown - 1) : natural;
+        var (w, h) = Lines(available.Width, null);
+        return new Windows.Foundation.Size(w, h);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        Lines(final.Width, final.Height);
+        return final;
+    }
+
+    /// <summary>줄을 나눠 (폭, 높이)를 돌려준다. <paramref name="arrangeHeight"/>가 있으면 배치까지 (한 줄이면 받은 높이를 그 줄 높이로).</summary>
+    private (double Width, double Height) Lines(double width, double? arrangeHeight)
+    {
+        var lines = new List<List<UIElement>>();
+        var current = new List<UIElement>();
+        double x = 0, used = 0;
+        foreach (var c in Children)
+        {
+            if (c.Visibility == Visibility.Collapsed) continue;
+            double w = c.DesiredSize.Width;
+            if (current.Count > 0 && x + Spacing + w > width) { lines.Add(current); current = []; x = 0; }
+            x = current.Count > 0 ? x + Spacing + w : w;
+            used = Math.Max(used, x);
+            current.Add(c);
+        }
+        if (current.Count > 0) lines.Add(current);
+        double y = 0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            double h = 0;
+            foreach (var c in lines[i]) h = Math.Max(h, c.DesiredSize.Height);
+            if (arrangeHeight is double total && lines.Count == 1) h = Math.Max(h, total);
+            if (arrangeHeight is not null)
+            {
+                double cx = 0;
+                foreach (var c in lines[i])
+                {
+                    c.Arrange(new Windows.Foundation.Rect(cx, y, c.DesiredSize.Width, h));
+                    cx += c.DesiredSize.Width + Spacing;
+                }
+            }
+            y += h + (i < lines.Count - 1 ? LineSpacing : 0);
+        }
+        if (arrangeHeight is not null)
+            foreach (var c in Children)
+                if (c.Visibility == Visibility.Collapsed) c.Arrange(new Windows.Foundation.Rect(0, 0, 0, 0));
+        return (double.IsInfinity(width) ? used : Math.Min(used, width), y);
     }
 }
 

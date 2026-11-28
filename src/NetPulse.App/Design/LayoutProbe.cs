@@ -78,6 +78,9 @@ public static class LayoutProbe
     /// 세로로 보이지 않는 글(스크롤 밖)은 조상 자름을 보지 않는다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
     /// 조상이 자르는 끝은 그 조상의 배치 칸 위치로 잰다: 칸보다 큰 요소를 가운데·오른쪽 정렬하면 요소 자신은 칸 왼쪽 밖에서 시작하므로
     /// 요소 위치로 재면 끝이 실제보다 왼쪽이 된다 (M13 부분 실행: 고대비 150%의 타임라인 시각을 거짓으로 잡음).
+    /// 조상이 자르는지는 배치된 실제 폭(<see cref="FrameworkElement.ActualWidth"/>)과 여백을 뺀 배치 칸으로 가른다:
+    /// <see cref="UIElement.DesiredSize"/>는 부모가 준 폭으로 줄여 저장되어 칸보다 큰 조상을 놓친다 (G4 13라운드).
+    /// 글의 끝과 높이는 글 사각형 전체를 루트 좌표로 바꿔 잰다: Viewbox처럼 줄여 보이는 조상 안에서는 로컬 폭을 더하면 안 된다 (G4 13라운드).
     /// </summary>
     /// <returns>넘치면 까닭 (자기 칸, 또는 자르는 조상의 형식), 아니면 null</returns>
     private static string? Overflow(TextBlock tb, UIElement root, Rect clip)
@@ -87,20 +90,21 @@ public static class LayoutProbe
         double natural = NaturalWidth(tb);
         var own = LayoutInformation.GetLayoutSlot(tb);
         if (natural > own.Width - tb.Margin.Left - tb.Margin.Right + 1) return $"칸 {own.Width - tb.Margin.Left - tb.Margin.Right:0} < 글 {natural:0}";
-        var at = tb.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
-        if (at.Y + tb.ActualHeight <= clip.Y || at.Y >= clip.Y + clip.Height) return null;
+        var box = tb.TransformToVisual(root).TransformBounds(new Rect(0, 0, natural, tb.ActualHeight));
+        if (box.Y + box.Height <= clip.Y || box.Y >= clip.Y + clip.Height) return null;
         double right = clip.X + clip.Width;
         string by = "보이는 영역";
         for (var n = VisualTreeHelper.GetParent(tb); n is not null && !ReferenceEquals(n, root); n = VisualTreeHelper.GetParent(n))
         {
             if (n is not FrameworkElement a) continue;
             var slot = LayoutInformation.GetLayoutSlot(a);
-            if (a.DesiredSize.Width <= slot.Width + 0.5) continue;   // 배치 칸 안에 들어간 조상은 자르지 않는다 (Canvas처럼 크기 0인 조상도 여기서 빠진다)
+            if (a.ActualWidth <= slot.Width - a.Margin.Left - a.Margin.Right + 0.5) continue;   // 배치 칸 안에 들어간 조상은 자르지 않는다 (Canvas처럼 크기 0인 조상도 여기서 빠진다)
             if (VisualTreeHelper.GetParent(a) is not UIElement parent) continue;
             double slotRight = parent.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(slot.X + slot.Width - a.Margin.Right, 0)).X;
             if (slotRight < right) (right, by) = (slotRight, "조상 " + a.GetType().Name);
         }
-        return at.X + natural > right + 1 ? $"{by} 끝 {right:0} < 글 끝 {at.X + natural:0}" : null;
+        double end = box.X + box.Width;
+        return end > right + 1 ? $"{by} 끝 {right:0} < 글 끝 {end:0}" : null;
     }
 
     private static double NaturalWidth(TextBlock tb)
@@ -117,29 +121,49 @@ public static class LayoutProbe
     }
 
     /// <summary>
-    /// 넘침 검사 자체 시험 (G4 12라운드): 좁은 칸(입력 칸 작은 폭)에 넣은 긴 한 줄은 넘침, 창 폭 칸에 넣은 같은 글은 넘침 아님.
-    /// <paramref name="host"/>에 잠시 붙여 배치한 뒤 떼어 낸다. 부품 전시 <c>--selftest overflow</c>.
+    /// 넘침 검사 자체 시험 (G4 12·13라운드). <paramref name="host"/>에 잠시 붙여 배치한 뒤 떼어 낸다. 부품 전시 <c>--selftest overflow</c>.
+    /// <list type="bullet">
+    /// <item>Narrow: 좁은 칸(입력 칸 작은 폭)에 넣은 긴 한 줄 → 넘침 (자기 칸)</item>
+    /// <item>Wide: 창 폭 칸에 넣은 같은 글 → 넘침 아님</item>
+    /// <item>Clipped: 자기 칸은 넉넉하지만(창 폭 묶음) 그 묶음이 좁은 칸에 잘림 → 넘침 (조상)</item>
+    /// <item>Scaled: 같은 좁은 칸 안에서 Viewbox로 그 폭에 맞게 줄인 같은 글 → 넘침 아님 (루트 좌표로 잼)</item>
+    /// </list>
     /// </summary>
-    public static (bool Narrow, bool Wide) SelfCheck(Panel host)
+    public static (bool Narrow, bool Wide, bool Clipped, bool Scaled) SelfCheck(Panel host)
     {
         const string text = "넘침 검사 자체 시험 문장 (끝까지 보여야 합니다)";
-        var narrowText = new TextBlock { Text = text };
-        var wideText = new TextBlock { Text = text };
-        Fonts.Apply(narrowText, Typography.Body);
-        Fonts.Apply(wideText, Typography.Body);
-        var narrow = new StackPanel { Width = NetPulse.Design.Tokens.Size.FieldS, HorizontalAlignment = HorizontalAlignment.Left };
-        narrow.Children.Add(narrowText);
-        var wide = new StackPanel { Width = NetPulse.Design.Tokens.Size.WindowWidth, HorizontalAlignment = HorizontalAlignment.Left };
-        wide.Children.Add(wideText);
+        TextBlock Line()
+        {
+            var t = new TextBlock { Text = text };
+            Fonts.Apply(t, Typography.Body);
+            return t;
+        }
+        StackPanel Fixed(double width, UIElement child)
+        {
+            var p = new StackPanel { Width = width, HorizontalAlignment = HorizontalAlignment.Left };
+            p.Children.Add(child);
+            return p;
+        }
+        Grid Clipper(UIElement child)   // 좁은 칸 안에 창 폭 묶음: 묶음이 칸보다 커서 칸 끝에서 잘린다
+        {
+            var g = new Grid { Width = NetPulse.Design.Tokens.Size.FieldS, HorizontalAlignment = HorizontalAlignment.Left };
+            g.Children.Add(Fixed(NetPulse.Design.Tokens.Size.WindowWidth, child));
+            return g;
+        }
+        TextBlock narrowText = Line(), wideText = Line(), clippedText = Line(), scaledText = Line();
+        var scaler = new Viewbox { Width = NetPulse.Design.Tokens.Size.FieldS, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Child = scaledText };
         var box = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
-        box.Children.Add(narrow);
-        box.Children.Add(wide);
+        box.Children.Add(Fixed(NetPulse.Design.Tokens.Size.FieldS, narrowText));
+        box.Children.Add(Fixed(NetPulse.Design.Tokens.Size.WindowWidth, wideText));
+        box.Children.Add(Clipper(clippedText));
+        box.Children.Add(Clipper(scaler));
         host.Children.Add(box);
         try
         {
             host.UpdateLayout();
             var all = new Rect(0, 0, host.ActualWidth, host.ActualHeight);
-            return (Overflow(narrowText, host, all) is not null, Overflow(wideText, host, all) is not null);
+            return (Overflow(narrowText, host, all) is not null, Overflow(wideText, host, all) is not null,
+                Overflow(clippedText, host, all) is not null, Overflow(scaledText, host, all) is not null);
         }
         finally { host.Children.Remove(box); }
     }
