@@ -296,6 +296,11 @@ public sealed class ActionRow : Panel
             shown++;
         }
         NaturalWidth = shown > 1 ? natural + Spacing * (shown - 1) : natural;
+        // 혼자서도 줄보다 넓은 단추는 줄 폭으로 다시 재서 그 안에서 줄을 바꾸게 한다 (G4 M13 14라운드: 새 줄 첫 단추는 폭 검사 없이 자연 폭으로 놓여 잘렸다)
+        if (!double.IsInfinity(available.Width))
+            foreach (var c in Children)
+                if (c.Visibility != Visibility.Collapsed && c.DesiredSize.Width > available.Width)
+                    c.Measure(new Windows.Foundation.Size(available.Width, double.PositiveInfinity));
         var (w, h) = Lines(available.Width, null);
         return new Windows.Foundation.Size(w, h);
     }

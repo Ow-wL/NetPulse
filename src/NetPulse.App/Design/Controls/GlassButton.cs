@@ -23,7 +23,7 @@ public sealed class GlassButton : Button
     private readonly ButtonKind kind;
     private readonly Border hover;
     private readonly Grid inner;
-    private readonly StackPanel row;
+    private readonly Grid row;
     private readonly FrameworkElement body;
     private readonly Border? plain;
     private readonly TextBlock? labelText;
@@ -48,9 +48,22 @@ public sealed class GlassButton : Button
 
         enabledInk = kind == ButtonKind.Primary ? ui.Brushes.AccentInk : ui.Brushes.Ink;
         var ink = Ink(true);
-        row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S2, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        if (icon is not null) row.Children.Add(IconElement = Icons.Make(icon, ink, Size.IconM));
-        if (label is not null && kind != ButtonKind.Icon) row.Children.Add(labelText = Fonts.Text(label, Typography.Label, ink));
+        // 아이콘(Auto) | 이름(*) 한 줄. 폭 제약이 없으면 가로 StackPanel과 같은 크기이고, 단추가 받은 폭이 이름보다 좁으면
+        // 이름이 잘리지 않고 줄을 바꾼다 (G4 M13 14라운드: 머리 단추 하나가 헤더보다 넓으면 둘째 줄에서도 잘렸다)
+        row = new Grid { ColumnSpacing = Space.S2, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        if (icon is not null)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(IconElement = Icons.Make(icon, ink, Size.IconM));
+        }
+        if (label is not null && kind != ButtonKind.Icon)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            labelText = Fonts.Text(label, Typography.Label, ink);
+            labelText.TextWrapping = TextWrapping.WrapWholeWords;
+            Grid.SetColumn(labelText, row.ColumnDefinitions.Count - 1);
+            row.Children.Add(labelText);
+        }
 
         double height = kind == ButtonKind.Icon ? Size.ControlM : Size.ControlM;
         // 여백은 내용 줄에 두고 덮개는 버튼 전체를 덮는다 (포인터 올림이 버튼 전체에 보이게)
@@ -133,18 +146,9 @@ public sealed class GlassButton : Button
     /// </summary>
     public void AlignStart()
     {
-        var items = row.Children.ToArray();
-        row.Children.Clear();
         if (!double.IsNaN(body.Height)) { body.MinHeight = body.Height; body.Height = double.NaN; }
-        var grid = new Grid { ColumnSpacing = row.Spacing, Margin = new Thickness(row.Margin.Left, Space.S2, row.Margin.Right, Space.S2), VerticalAlignment = VerticalAlignment.Center };
-        for (int i = 0; i < items.Length; i++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = i == items.Length - 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-            Grid.SetColumn((FrameworkElement)items[i], i);
-            if (items[i] is TextBlock label) label.TextWrapping = TextWrapping.WrapWholeWords;
-            grid.Children.Add(items[i]);
-        }
-        inner.Children.Remove(row);
-        inner.Children.Add(grid);
+        // 내용 줄이 이미 아이콘(Auto) | 이름(*, 줄바꿈)이므로 단추 폭을 채우게만 한다
+        row.HorizontalAlignment = HorizontalAlignment.Stretch;
+        row.Margin = new Thickness(row.Margin.Left, Space.S2, row.Margin.Right, Space.S2);
     }
 }

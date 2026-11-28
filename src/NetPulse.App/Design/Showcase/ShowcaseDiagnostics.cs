@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using NetPulse.App.Design.Controls;
 using NetPulse.Design.Tokens;
 using Rect = Windows.Foundation.Rect;
 
@@ -101,8 +102,40 @@ public sealed partial class ShowcaseWindow
                 var (narrow, wide, clipped, scaled) = LayoutProbe.SelfCheck(root);
                 log.Write("selftest", new { kind = "overflow", narrow, wide, clipped, scaled });
                 break;
+            case "actionrow": log.Write("selftest", ActionRowSelfTest()); break;
             default: log.Write("selftest", new { kind = options.SelfTest, error = "unknown" }); break;
         }
+    }
+
+    /// <summary>
+    /// 머리 단추 줄 자체 시험 (G4 M13 14라운드): 줄보다 넓은 이름의 단추와 탭 묶음을 좁은 폭(입력 칸 중간 폭)의 단추 줄에 넣는다.
+    /// fits = 모든 항목이 줄 폭 안, wrapped = 넓은 단추의 이름이 줄을 바꿔 단추가 높아짐, lines = 항목이 두 줄 이상에 놓임.
+    /// </summary>
+    private object ActionRowSelfTest()
+    {
+        double width = Size.FieldM;
+        var tabs = new SegmentedChoice(ui, "selftest.actionrow.tabs", "보기", [("a", "측정 목록"), ("b", "진단 기록")], "a");
+        var small = new GlassButton(ui, ButtonKind.Secondary, "selftest.actionrow.small", "비교", Icons.Layers);
+        var wide = new GlassButton(ui, ButtonKind.Ghost, "selftest.actionrow.wide", "다른 위치의 기록 열기 (단추 줄보다 넓은 이름)", Icons.Layers);
+        var actions = new ActionRow { Spacing = Space.S2, LineSpacing = Space.S2 };
+        actions.Children.Add(tabs);
+        actions.Children.Add(small);
+        actions.Children.Add(wide);
+        var box = new StackPanel { Width = width, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+        box.Children.Add(actions);
+        root.Children.Add(box);
+        try
+        {
+            root.UpdateLayout();
+            var items = new FrameworkElement[] { tabs, small, wide };
+            var bounds = items.Select(e => e.TransformToVisual(box).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight))).ToArray();
+            bool fits = bounds.All(b => b.X >= -0.5 && b.X + b.Width <= width + 0.5);
+            bool wrapped = wide.ActualHeight > small.ActualHeight + 1;
+            int lines = bounds.Select(b => Math.Round(b.Y)).Distinct().Count();
+            return new { kind = "actionrow", width, natural = actions.NaturalWidth, fits, wrapped, lines,
+                items = bounds.Select(b => new { x = b.X, y = b.Y, w = b.Width, h = b.Height }) };
+        }
+        finally { root.Children.Remove(box); }
     }
 
     /// <summary>원형 전환이 쓰는 것과 같은 방법(RenderTargetBitmap)으로 화면을 찍어 파일로 남긴다. UI 테스트가 같은 순간의 창 캡처와 비교한다 (설계 5.4).</summary>

@@ -255,7 +255,8 @@ public sealed class SegmentedChoice : GroupPanel
     public SegmentedChoice(Ui ui, string automationId, string label, IReadOnlyList<(string Value, string Label)> options, string initial)
         : base(automationId, label)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S1, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled, TabFocusNavigation = KeyboardNavigationMode.Once };
+        // 폭이 넉넉하면 가로 한 줄 (StackPanel과 같음), 모자라면 선택지를 다음 줄로 넘긴다 (G4 M13 14라운드: 좁은 창의 기록 화면 탭)
+        var row = new ActionRow { Spacing = Space.S1, LineSpacing = Space.S1, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled, TabFocusNavigation = KeyboardNavigationMode.Once };
         foreach (var (value, text) in options)
         {
             var t = Fonts.Text(text, Typography.Label, ui.Brushes.Muted);

@@ -80,8 +80,8 @@ public static class LayoutProbe
     /// (G4 12라운드), 글이 받은 배치 칸(layout slot)과 조상이 자르는 오른쪽 끝(배치 칸보다 큰 조상, 스크롤·명시적 Clip)에 견준다.
     /// 세로로 보이지 않는 글(스크롤 밖)은 조상 자름을 보지 않는다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
     /// 조상이 자르는 끝은 그 조상의 배치 칸 위치로 잰다: 칸보다 큰 요소를 가운데·오른쪽 정렬하면 요소 자신은 칸 왼쪽 밖에서 시작하므로
-    /// 요소 위치로 재면 끝이 실제보다 왼쪽이 된다. (M13 부분 실행의 고대비 150% 타임라인 시각 경보는 이것이 아니라
-    /// 배치 전에 잰 새 글 때문이었다: <see cref="Report"/> 첫머리의 UpdateLayout.)
+    /// 요소 위치로 재면 끝이 실제보다 왼쪽이 된다. (M13 부분 실행의 고대비 150% 타임라인 시각 경보도 이것보다는, 뒤에 찾은
+    /// 배치 전에 잰 새 글(<see cref="Report"/> 첫머리의 UpdateLayout)이 원인이었을 가능성이 크다. 실행으로 특정하지는 않았다.)
     /// 조상이 자르는지는 배치된 실제 폭(<see cref="FrameworkElement.ActualWidth"/>)과 여백을 뺀 배치 칸으로 가른다:
     /// <see cref="UIElement.DesiredSize"/>는 부모가 준 폭으로 줄여 저장되어 칸보다 큰 조상을 놓친다 (G4 13라운드).
     /// 글의 끝과 높이는 글 사각형 전체를 루트 좌표로 바꿔 잰다: Viewbox처럼 줄여 보이는 조상 안에서는 로컬 폭을 더하면 안 된다 (G4 13라운드).
@@ -104,6 +104,8 @@ public static class LayoutProbe
             var slot = LayoutInformation.GetLayoutSlot(a);
             if (a.ActualWidth <= slot.Width - a.Margin.Left - a.Margin.Right + 0.5) continue;   // 배치 칸 안에 들어간 조상은 자르지 않는다 (Canvas처럼 크기 0인 조상도 여기서 빠진다)
             if (VisualTreeHelper.GetParent(a) is not UIElement parent) continue;
+            // Canvas와 그 자식은 배치 칸으로 잘리지 않는다 (WinUI Canvas 배치, G4 M13 14라운드). 명시적 Clip은 Report가 따로 본다
+            if (a is Canvas || parent is Canvas) continue;
             double slotRight = parent.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(slot.X + slot.Width - a.Margin.Right, 0)).X;
             if (slotRight < right) (right, by) = (slotRight, "조상 " + a.GetType().Name);
         }
