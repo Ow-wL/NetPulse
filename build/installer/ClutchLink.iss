@@ -55,6 +55,9 @@ OutputBaseFilename={#AppName}-{#AppVersion}-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; 마법사 그림 (환영·마침 왼쪽, 안쪽 쪽·제거 창 오른쪽 위). 화면 배율별 크기, 만든 방법은 README "마법사 그림"
+WizardImageFile=images\wizard-164x314.bmp,images\wizard-192x386.bmp,images\wizard-246x459.bmp,images\wizard-273x556.bmp,images\wizard-328x604.bmp,images\wizard-355x700.bmp,images\wizard-410x797.bmp
+WizardSmallImageFile=images\wizard-small-55x55.bmp,images\wizard-small-64x68.bmp,images\wizard-small-83x80.bmp,images\wizard-small-92x97.bmp,images\wizard-small-110x106.bmp,images\wizard-small-119x123.bmp,images\wizard-small-138x140.bmp
 SetupLogging=yes
 ShowLanguageDialog=no
 LanguageDetectionMethod=none

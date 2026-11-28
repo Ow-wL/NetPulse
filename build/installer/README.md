@@ -8,6 +8,8 @@ M13 설계 B. `build/build.ps1`이 단일 파일 exe를 만든 뒤 같은 입력
 | `ClutchLink.iss` | 설치 스크립트. 사용자별 설치(관리자 권한 없음, `%LOCALAPPDATA%\Programs\ClutchLink`), Windows 11 22621 이상 x64, 한국어 마법사, 사용 조건 보기(수락은 앱), 바탕화면 바로가기(기본 켬)·시작 메뉴, 제거해도 기록·설정 남김, 낮은 버전 덮어쓰기 막음, 실행 중이면 멈춤 |
 | `inuse.iss` | 설치 위치 exe 사용 검사 (Windows 재시작 관리자). 설치 스크립트와 시험 스크립트가 함께 쓴다 |
 | `inuse-test.iss` | 사용 중 검사만 시험하는 설치 파일 (설치하지 않음: 결과를 파일에 쓰고 멈춘다) |
+| `images/` | 마법사 그림 BMP (큰 그림 7개·작은 그림 7개, 화면 배율별). 아래 "마법사 그림" |
+| `wizard-images.py` | 마법사 그림을 만드는 스크립트 (빌드에서 안 돌림) |
 
 ## 컴파일러
 
@@ -18,6 +20,12 @@ M13 설계 B. `build/build.ps1`이 단일 파일 exe를 만든 뒤 같은 입력
   - 설치된 `ISCC.exe` SHA256 `8A430B74FD1ECEF5651F514A62B5341B0C65E1A53FFE5BA33CC26CF57E67029F` (파일 판 정보가 0.0.0.0이라 판 확인은 해시로).
 - CI: 위 파일을 받아 SHA256과 서명을 확인하고, 포터블 모드(`/PORTABLE=1 /CURRENTUSER`, 별도 AppId·제거 등록 없음)로 임시 폴더에 설치한다. 그 폴더의 `ISCC.exe` 해시를 확인해 `CLUTCHLINK_ISCC`로 가리킨다. 실행기에 미리 있는 Inno Setup은 건드리지 않는다 (`.github/workflows/ci.yml`, GPT 검토 반영). 실행기에서 실제로 돌려 보는 것은 PR CI에서 처음 확인한다.
 - 라이선스: Inno Setup License — 상업 용도를 포함해 무료로 쓰고 재배포할 수 있고, 저작권 표시·웹 주소를 유지해야 한다 (설치기 정보 창에 그대로 있다). 상업 사용자는 라이선스 구매를 요청받는다 (ClutchLink는 무료·MIT라 해당 없음, DECISIONS).
+
+## 마법사 그림
+
+- 환영·마침 화면 왼쪽의 큰 그림(`WizardImageFile`)과 안쪽 화면·제거 창 오른쪽 위의 작은 그림(`WizardSmallImageFile`). 앱 아이콘(`src/NetPulse.App/Assets/ClutchLink.ico`)과 앱 화면과 같은 어두운 배경·오로라 빛·유리 판.
+- Inno Setup 6 권장 크기 7가지씩 (100~250%): 마법사가 화면 배율에 가장 가까운 것을 고른다.
+- 바꿀 때: `python build/installer/wizard-images.py` (Python 3 + Pillow, Windows 글꼴 Segoe UI Semibold·맑은 고딕). 같은 입력이면 같은 바이트. 나온 BMP를 커밋한다. 빌드는 커밋된 BMP만 쓴다.
 
 ## 고정 값
 
