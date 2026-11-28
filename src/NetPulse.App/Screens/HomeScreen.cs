@@ -477,7 +477,7 @@ public sealed class HomeScreen : Screen
         grid.Children.Add(Badges.Grade(Ui, letter, ScreenParts.GradeBrush(Ui, item.Grade)));
         var texts = new StackPanel { Spacing = Space.S0, VerticalAlignment = VerticalAlignment.Center };
         string title = item.Entry.StartedAt is { } st ? LiveSummary.When(st, now) : item.Entry.Id;
-        texts.Children.Add(Fonts.Text(title, Typography.Label, Ui.Brushes.Ink));
+        texts.Children.Add(Fonts.Wrapped(title, Typography.Label, Ui.Brushes.Ink));   // '아주 크게'의 좁은 카드에서 시각이 잘렸다 (M13 넘침 검사)
         var sub = new List<string>();
         if (item.DurationMs is long d) sub.Add(TimelineModel.Seconds(d));
         if (item.ConnectionKind is { } k) sub.Add(PathMapModel.KindText(k));

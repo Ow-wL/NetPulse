@@ -225,6 +225,31 @@ public sealed class PageHeader : GroupPanel
         Grid.SetColumn(Actions, 1);
         grid.Children.Add(Actions);
         Children.Add(grid);
+        // 제목과 동작 단추가 한 줄에 다 들어가지 않으면 단추를 제목 아래 줄로 내린다. 한 줄에 두면 별(*) 칸의 제목이 0 폭이 되어
+        // 사라졌다 (M13 부분 실행: '아주 크게' 150%의 기록 화면 제목)
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.SizeChanged += (_, e) => Reflow(e.NewSize.Width);
+        Actions.SizeChanged += (_, _) => Reflow(grid.ActualWidth);
+        void Reflow(double width)
+        {
+            if (width <= 0) return;
+            double actions = 0;
+            int shown = 0;
+            foreach (var a in Actions.Children)
+                if (a.Visibility == Visibility.Visible) { actions += a.DesiredSize.Width; shown++; }
+            if (shown > 1) actions += Actions.Spacing * (shown - 1);
+            var probe = new TextBlock { Text = Title.Text };
+            Fonts.Apply(probe, Typography.Title);
+            probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            bool stacked = shown > 0 && probe.DesiredSize.Width + grid.ColumnSpacing + actions > width;
+            if (stacked == (Grid.GetRow(Actions) == 1)) return;
+            Grid.SetRow(Actions, stacked ? 1 : 0);
+            Grid.SetColumn(Actions, stacked ? 0 : 1);
+            Grid.SetColumnSpan(Actions, stacked ? 2 : 1);
+            Actions.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            grid.RowSpacing = stacked ? Space.S3 : 0;   // 한 줄일 때는 빈 둘째 줄 간격이 생기지 않게
+        }
     }
 
     public TextBlock Overline { get; }

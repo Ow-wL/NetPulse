@@ -39,7 +39,7 @@ public static class LayoutProbe
                 var bounds = fe.TransformToVisual(root).TransformBounds(new Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
                 var id = AutomationProperties.GetAutomationId(fe);
                 if (fe is TextBlock { IsTextTrimmed: true } tb) trimmed.Add(id.Length > 0 ? id : tb.Text);
-                else if (fe is TextBlock plain && Overflows(plain, root, clip)) overflowed.Add(id.Length > 0 ? id : plain.Text);
+                else if (fe is TextBlock plain && Overflow(plain, root, clip) is { } why) overflowed.Add((id.Length > 0 ? id : plain.Text) + " (" + why + ")");
                 if (id.Length > 0 && AutomationProperties.GetAccessibilityView(fe) != AccessibilityView.Raw)
                 {
                     var visible = Intersect(bounds, clip);
@@ -76,26 +76,31 @@ public static class LayoutProbe
     /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 잰다. <see cref="FrameworkElement.ActualWidth"/>는 TextBlock에서 글 자체 폭이라 쓰지 않고
     /// (G4 12라운드), 글이 받은 배치 칸(layout slot)과 조상이 자르는 오른쪽 끝(배치 칸보다 큰 조상, 스크롤·명시적 Clip)에 견준다.
     /// 세로로 보이지 않는 글(스크롤 밖)은 조상 자름을 보지 않는다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
+    /// 조상이 자르는 끝은 그 조상의 배치 칸 위치로 잰다: 칸보다 큰 요소를 가운데·오른쪽 정렬하면 요소 자신은 칸 왼쪽 밖에서 시작하므로
+    /// 요소 위치로 재면 끝이 실제보다 왼쪽이 된다 (M13 부분 실행: 고대비 150%의 타임라인 시각을 거짓으로 잡음).
     /// </summary>
-    private static bool Overflows(TextBlock tb, UIElement root, Rect clip)
+    /// <returns>넘치면 까닭 (자기 칸, 또는 자르는 조상의 형식), 아니면 null</returns>
+    private static string? Overflow(TextBlock tb, UIElement root, Rect clip)
     {
-        if (tb.TextWrapping != TextWrapping.NoWrap || tb.TextTrimming != TextTrimming.None) return false;
-        if (string.IsNullOrEmpty(tb.Text) || tb.Inlines.Count > 1) return false;
+        if (tb.TextWrapping != TextWrapping.NoWrap || tb.TextTrimming != TextTrimming.None) return null;
+        if (string.IsNullOrEmpty(tb.Text) || tb.Inlines.Count > 1) return null;
         double natural = NaturalWidth(tb);
         var own = LayoutInformation.GetLayoutSlot(tb);
-        if (natural > own.Width - tb.Margin.Left - tb.Margin.Right + 1) return true;
+        if (natural > own.Width - tb.Margin.Left - tb.Margin.Right + 1) return $"칸 {own.Width - tb.Margin.Left - tb.Margin.Right:0} < 글 {natural:0}";
         var at = tb.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
-        if (at.Y + tb.ActualHeight <= clip.Y || at.Y >= clip.Y + clip.Height) return false;
+        if (at.Y + tb.ActualHeight <= clip.Y || at.Y >= clip.Y + clip.Height) return null;
         double right = clip.X + clip.Width;
+        string by = "보이는 영역";
         for (var n = VisualTreeHelper.GetParent(tb); n is not null && !ReferenceEquals(n, root); n = VisualTreeHelper.GetParent(n))
         {
             if (n is not FrameworkElement a) continue;
             var slot = LayoutInformation.GetLayoutSlot(a);
             if (a.DesiredSize.Width <= slot.Width + 0.5) continue;   // 배치 칸 안에 들어간 조상은 자르지 않는다 (Canvas처럼 크기 0인 조상도 여기서 빠진다)
-            var left = a.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
-            right = Math.Min(right, left + slot.Width - a.Margin.Left - a.Margin.Right);
+            if (VisualTreeHelper.GetParent(a) is not UIElement parent) continue;
+            double slotRight = parent.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(slot.X + slot.Width - a.Margin.Right, 0)).X;
+            if (slotRight < right) (right, by) = (slotRight, "조상 " + a.GetType().Name);
         }
-        return at.X + natural > right + 1;
+        return at.X + natural > right + 1 ? $"{by} 끝 {right:0} < 글 끝 {at.X + natural:0}" : null;
     }
 
     private static double NaturalWidth(TextBlock tb)
@@ -134,7 +139,7 @@ public static class LayoutProbe
         {
             host.UpdateLayout();
             var all = new Rect(0, 0, host.ActualWidth, host.ActualHeight);
-            return (Overflows(narrowText, host, all), Overflows(wideText, host, all));
+            return (Overflow(narrowText, host, all) is not null, Overflow(wideText, host, all) is not null);
         }
         finally { host.Children.Remove(box); }
     }

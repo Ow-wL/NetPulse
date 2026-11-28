@@ -105,6 +105,8 @@ public sealed partial class AppShell : Window
         statusDot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = Size.MarkerDot, Height = Size.MarkerDot, Fill = ui.Brushes.Muted, VerticalAlignment = VerticalAlignment.Center };
         statusTop = Fonts.Text("", Typography.Caption, ui.Brushes.Muted);
         statusBottom = Fonts.Text("", Typography.Label, ui.Brushes.Ink);
+        // 좁은 왼쪽 막대에서 긴 상태("연결이 끊긴 상태가 이어지는 중")가 끝이 잘렸다 (M13 넘침 검사): 두 글 모두 줄을 바꾼다
+        statusTop.TextWrapping = statusBottom.TextWrapping = TextWrapping.Wrap;
         var pillRow = new Grid { ColumnSpacing = Space.S3 };
         pillRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pillRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -396,8 +398,8 @@ public sealed partial class AppShell : Window
             HostState.NoProfile => ("측정 설정 없음", "첫 실행 안내를 여세요", ui.Brushes.Muted),
             _ => ("측정하지 않음", s.Finished is not null ? "방금 측정을 마침" : "측정을 시작하세요", ui.Brushes.Muted),
         };
-        statusTop.Text = top;
-        statusBottom.Text = bottom;
+        statusTop.Text = Fonts.KeepAll(top);   // 단어 안에서 줄이 끊기지 않게 (화면 읽기는 알약 이름이 원래 문장)
+        statusBottom.Text = Fonts.KeepAll(bottom);
         statusDot.Fill = dot;
         AutomationProperties.SetName(statusPill, $"{top}, {bottom}");
     }
