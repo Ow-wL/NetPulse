@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using NetPulse.Design.Tokens;
 using Rect = Windows.Foundation.Rect;
 
 namespace NetPulse.App.Design;
@@ -111,17 +112,19 @@ public static class LayoutProbe
     }
 
     /// <summary>
-    /// 넘침 검사 자체 시험 (G4 12라운드): 좁은 칸(60)에 넣은 긴 한 줄은 넘침, 넓은 칸(1000)에 넣은 같은 글은 넘침 아님.
+    /// 넘침 검사 자체 시험 (G4 12라운드): 좁은 칸(입력 칸 작은 폭)에 넣은 긴 한 줄은 넘침, 창 폭 칸에 넣은 같은 글은 넘침 아님.
     /// <paramref name="host"/>에 잠시 붙여 배치한 뒤 떼어 낸다. 부품 전시 <c>--selftest overflow</c>.
     /// </summary>
     public static (bool Narrow, bool Wide) SelfCheck(Panel host)
     {
         const string text = "넘침 검사 자체 시험 문장 (끝까지 보여야 합니다)";
-        var narrowText = new TextBlock { Text = text, FontSize = 16 };
-        var wideText = new TextBlock { Text = text, FontSize = 16 };
-        var narrow = new StackPanel { Width = 60, HorizontalAlignment = HorizontalAlignment.Left };
+        var narrowText = new TextBlock { Text = text };
+        var wideText = new TextBlock { Text = text };
+        Fonts.Apply(narrowText, Typography.Body);
+        Fonts.Apply(wideText, Typography.Body);
+        var narrow = new StackPanel { Width = NetPulse.Design.Tokens.Size.FieldS, HorizontalAlignment = HorizontalAlignment.Left };
         narrow.Children.Add(narrowText);
-        var wide = new StackPanel { Width = 1000, HorizontalAlignment = HorizontalAlignment.Left };
+        var wide = new StackPanel { Width = NetPulse.Design.Tokens.Size.WindowWidth, HorizontalAlignment = HorizontalAlignment.Left };
         wide.Children.Add(wideText);
         var box = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
         box.Children.Add(narrow);
