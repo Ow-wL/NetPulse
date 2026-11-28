@@ -38,7 +38,7 @@ public static class LayoutProbe
                 var bounds = fe.TransformToVisual(root).TransformBounds(new Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
                 var id = AutomationProperties.GetAutomationId(fe);
                 if (fe is TextBlock { IsTextTrimmed: true } tb) trimmed.Add(id.Length > 0 ? id : tb.Text);
-                else if (fe is TextBlock plain && Overflows(plain)) overflowed.Add(id.Length > 0 ? id : plain.Text);
+                else if (fe is TextBlock plain && Overflows(plain, root, clip)) overflowed.Add(id.Length > 0 ? id : plain.Text);
                 if (id.Length > 0 && AutomationProperties.GetAccessibilityView(fe) != AccessibilityView.Raw)
                 {
                     var visible = Intersect(bounds, clip);
@@ -72,20 +72,68 @@ public static class LayoutProbe
     /// <summary>
     /// 말줄임표 없이 넘쳐 잘린 한 줄 글 (M13 최종 게이트 시각 검토: '아주 크게'에서 "측정 시간 (분)"·리포트 메모 스위치 이름이
     /// 끝이 잘렸는데 <see cref="TextBlock.IsTextTrimmed"/>는 말줄임표가 있을 때만 참이라 검사를 통과했다).
-    /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 재어 배치된 폭보다 넓으면 넘침이다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
+    /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 잰다. <see cref="FrameworkElement.ActualWidth"/>는 TextBlock에서 글 자체 폭이라 쓰지 않고
+    /// (G4 12라운드), 글이 받은 배치 칸(layout slot)과 조상이 자르는 오른쪽 끝(배치 칸보다 큰 조상, 스크롤·명시적 Clip)에 견준다.
+    /// 세로로 보이지 않는 글(스크롤 밖)은 조상 자름을 보지 않는다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
     /// </summary>
-    private static bool Overflows(TextBlock tb)
+    private static bool Overflows(TextBlock tb, UIElement root, Rect clip)
     {
         if (tb.TextWrapping != TextWrapping.NoWrap || tb.TextTrimming != TextTrimming.None) return false;
-        if (string.IsNullOrEmpty(tb.Text) || tb.Inlines.Count > 1 || tb.ActualWidth <= 0) return false;
+        if (string.IsNullOrEmpty(tb.Text) || tb.Inlines.Count > 1) return false;
+        double natural = NaturalWidth(tb);
+        var own = LayoutInformation.GetLayoutSlot(tb);
+        if (natural > own.Width - tb.Margin.Left - tb.Margin.Right + 1) return true;
+        var at = tb.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
+        if (at.Y + tb.ActualHeight <= clip.Y || at.Y >= clip.Y + clip.Height) return false;
+        double right = clip.X + clip.Width;
+        for (var n = VisualTreeHelper.GetParent(tb); n is not null && !ReferenceEquals(n, root); n = VisualTreeHelper.GetParent(n))
+        {
+            if (n is not FrameworkElement a) continue;
+            var slot = LayoutInformation.GetLayoutSlot(a);
+            if (a.DesiredSize.Width <= slot.Width + 0.5) continue;   // 배치 칸 안에 들어간 조상은 자르지 않는다 (Canvas처럼 크기 0인 조상도 여기서 빠진다)
+            var left = a.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            right = Math.Min(right, left + slot.Width - a.Margin.Left - a.Margin.Right);
+        }
+        return at.X + natural > right + 1;
+    }
+
+    private static double NaturalWidth(TextBlock tb)
+    {
         var probe = new TextBlock
         {
             Text = tb.Text, FontFamily = tb.FontFamily, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontStyle = tb.FontStyle,
             FontStretch = tb.FontStretch, CharacterSpacing = tb.CharacterSpacing, Padding = tb.Padding, TextLineBounds = tb.TextLineBounds,
             OpticalMarginAlignment = tb.OpticalMarginAlignment, IsTextScaleFactorEnabled = tb.IsTextScaleFactorEnabled,
+            FlowDirection = tb.FlowDirection, Language = tb.Language,
         };
         probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        return probe.DesiredSize.Width > tb.ActualWidth + 1;
+        return probe.DesiredSize.Width;
+    }
+
+    /// <summary>
+    /// 넘침 검사 자체 시험 (G4 12라운드): 좁은 칸(60)에 넣은 긴 한 줄은 넘침, 넓은 칸(1000)에 넣은 같은 글은 넘침 아님.
+    /// <paramref name="host"/>에 잠시 붙여 배치한 뒤 떼어 낸다. 부품 전시 <c>--selftest overflow</c>.
+    /// </summary>
+    public static (bool Narrow, bool Wide) SelfCheck(Panel host)
+    {
+        const string text = "넘침 검사 자체 시험 문장 (끝까지 보여야 합니다)";
+        var narrowText = new TextBlock { Text = text, FontSize = 16 };
+        var wideText = new TextBlock { Text = text, FontSize = 16 };
+        var narrow = new StackPanel { Width = 60, HorizontalAlignment = HorizontalAlignment.Left };
+        narrow.Children.Add(narrowText);
+        var wide = new StackPanel { Width = 1000, HorizontalAlignment = HorizontalAlignment.Left };
+        wide.Children.Add(wideText);
+        var box = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+        box.Children.Add(narrow);
+        box.Children.Add(wide);
+        host.Children.Add(box);
+        try
+        {
+            host.UpdateLayout();
+            var all = new Rect(0, 0, host.ActualWidth, host.ActualHeight);
+            return (Overflows(narrowText, host, all), Overflows(wideText, host, all));
+        }
+        finally { host.Children.Remove(box); }
     }
 
     public static Rect Intersect(Rect a, Rect b)

@@ -140,6 +140,18 @@ public sealed class ShowcaseTests
         return data;
     }
 
+    /// <summary>넘침 검사가 좁은 칸의 긴 한 줄은 잡고, 넉넉한 칸의 같은 글은 통과시킨다 (G4 M13 12라운드: 검사가 실제로 잡는지 먼저 확인).</summary>
+    [Fact]
+    public void OverflowProbeCatchesAClippedLineButNotAFittingOne()
+    {
+        using var app = Showcase("--freeze-motion", "--selftest", "overflow");
+        var result = app.WaitSelfTest("overflow");
+        Assert.False(result.TryGetProperty("error", out var error), "자체 시험 오류: " + error);
+        Assert.True(result.GetProperty("narrow").GetBoolean(), "좁은 칸(60)의 긴 한 줄을 넘침으로 잡지 못함");
+        Assert.False(result.GetProperty("wide").GetBoolean(), "넉넉한 칸(1000)의 같은 글을 넘침으로 봄");
+        app.Close();
+    }
+
     [Theory, MemberData(nameof(LayoutCases))]
     public void NothingIsClippedOrOverlapping(string section, string scale)
     {
