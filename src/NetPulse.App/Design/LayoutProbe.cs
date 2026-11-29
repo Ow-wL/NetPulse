@@ -76,7 +76,8 @@ public static class LayoutProbe
     /// <summary>
     /// 말줄임표 없이 넘쳐 잘린 한 줄 글 (M13 최종 게이트 시각 검토: '아주 크게'에서 "측정 시간 (분)"·리포트 메모 스위치 이름이
     /// 끝이 잘렸는데 <see cref="TextBlock.IsTextTrimmed"/>는 말줄임표가 있을 때만 참이라 검사를 통과했다).
-    /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 잰다. <see cref="FrameworkElement.ActualWidth"/>는 TextBlock에서 글 자체 폭이라 쓰지 않고
+    /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 잰다 (줄바꿈 글은 받은 칸 폭에서 잰다: 끊을 곳 없는 긴 글은 줄바꿈 글도 칸을 넘는다, G4 15라운드).
+    /// <see cref="FrameworkElement.ActualWidth"/>는 TextBlock에서 글 자체 폭이라 쓰지 않고
     /// (G4 12라운드), 글이 받은 배치 칸(layout slot)과 조상이 자르는 오른쪽 끝(배치 칸보다 큰 조상, 스크롤·명시적 Clip)에 견준다.
     /// 세로로 보이지 않는 글(스크롤 밖)은 조상 자름을 보지 않는다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
     /// 조상이 자르는 끝은 그 조상의 배치 칸 위치로 잰다: 칸보다 큰 요소를 가운데·오른쪽 정렬하면 요소 자신은 칸 왼쪽 밖에서 시작하므로
@@ -89,11 +90,13 @@ public static class LayoutProbe
     /// <returns>넘치면 까닭 (자기 칸, 또는 자르는 조상의 형식), 아니면 null</returns>
     private static string? Overflow(TextBlock tb, UIElement root, Rect clip)
     {
-        if (tb.TextWrapping != TextWrapping.NoWrap || tb.TextTrimming != TextTrimming.None) return null;
+        if (tb.TextTrimming != TextTrimming.None) return null;
         if (string.IsNullOrEmpty(tb.Text) || tb.Inlines.Count > 1) return null;
-        double natural = NaturalWidth(tb);
         var own = LayoutInformation.GetLayoutSlot(tb);
-        if (natural > own.Width - tb.Margin.Left - tb.Margin.Right + 1) return $"칸 {own.Width - tb.Margin.Left - tb.Margin.Right:0} < 글 {natural:0}";
+        double room = own.Width - tb.Margin.Left - tb.Margin.Right;
+        // 줄바꿈 글은 받은 칸 폭에서 다시 잰다: 끊을 곳 없는 긴 글(WrapWholeWords)은 칸을 넘는다 (G4 M13 15라운드: 줄바꿈 단추 이름이 검사에서 빠졌다)
+        double natural = NaturalWidth(tb, tb.TextWrapping == TextWrapping.NoWrap ? double.PositiveInfinity : Math.Max(0, room));
+        if (natural > room + 1) return $"칸 {room:0} < 글 {natural:0}";
         var box = tb.TransformToVisual(root).TransformBounds(new Rect(0, 0, natural, tb.ActualHeight));
         if (box.Y + box.Height <= clip.Y || box.Y >= clip.Y + clip.Height) return null;
         double right = clip.X + clip.Width;
@@ -113,16 +116,33 @@ public static class LayoutProbe
         return end > right + 1 ? $"{by} 끝 {right:0} < 글 끝 {end:0}" : null;
     }
 
-    private static double NaturalWidth(TextBlock tb)
+    /// <summary><paramref name="scope"/> 안에서 말줄임표로 잘렸거나 넘친 글 (자체 시험용, 클립은 <paramref name="root"/> 전체).</summary>
+    public static List<string> OverflowedTexts(DependencyObject scope, FrameworkElement root)
+    {
+        var found = new List<string>();
+        var all = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
+        void Walk(DependencyObject node)
+        {
+            if (node is TextBlock { IsTextTrimmed: true } t) found.Add(t.Text + " (말줄임)");
+            else if (node is TextBlock tb && Overflow(tb, root, all) is { } why) found.Add(tb.Text + " (" + why + ")");
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Walk(VisualTreeHelper.GetChild(node, i));
+        }
+        Walk(scope);
+        return found;
+    }
+
+    /// <summary>같은 글꼴·줄바꿈의 트리 밖 글을 <paramref name="width"/> 폭에서 잰 폭 (한 줄 글은 무한 폭으로).</summary>
+    private static double NaturalWidth(TextBlock tb, double width)
     {
         var probe = new TextBlock
         {
             Text = tb.Text, FontFamily = tb.FontFamily, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontStyle = tb.FontStyle,
             FontStretch = tb.FontStretch, CharacterSpacing = tb.CharacterSpacing, Padding = tb.Padding, TextLineBounds = tb.TextLineBounds,
             OpticalMarginAlignment = tb.OpticalMarginAlignment, IsTextScaleFactorEnabled = tb.IsTextScaleFactorEnabled,
-            FlowDirection = tb.FlowDirection, Language = tb.Language,
+            FlowDirection = tb.FlowDirection, Language = tb.Language, TextWrapping = tb.TextWrapping,
+            LineHeight = tb.LineHeight, LineStackingStrategy = tb.LineStackingStrategy,
         };
-        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        probe.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
         return probe.DesiredSize.Width;
     }
 

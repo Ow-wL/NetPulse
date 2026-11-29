@@ -161,7 +161,9 @@ public sealed class ShowcaseTests
         var result = app.WaitSelfTest("actionrow");
         Assert.False(result.TryGetProperty("error", out var error), "자체 시험 오류: " + error);
         Assert.True(result.GetProperty("natural").GetDouble() > result.GetProperty("width").GetDouble(), "시험 단추 줄이 좁은 폭보다 넓지 않아 확인이 되지 않음: " + result);
+        Assert.True(result.GetProperty("wideNatural").GetDouble() > result.GetProperty("width").GetDouble(), "넓은 단추가 줄보다 넓지 않아 확인이 되지 않음: " + result);
         Assert.True(result.GetProperty("fits").GetBoolean(), "단추·탭이 단추 줄 폭을 넘음 (G4 14라운드): " + result);
+        Assert.True(result.GetProperty("clipped").GetArrayLength() == 0, "탭 선택지·단추 이름이 잘리거나 넘침 (G4 15라운드): " + result);
         Assert.True(result.GetProperty("wrapped").GetBoolean(), "줄보다 넓은 단추 이름이 줄을 바꾸지 않음: " + result);
         Assert.True(result.GetProperty("lines").GetInt32() >= 2, "항목이 다음 줄로 넘어가지 않음: " + result);
         app.Close();

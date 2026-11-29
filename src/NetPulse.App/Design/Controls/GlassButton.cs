@@ -60,7 +60,7 @@ public sealed class GlassButton : Button
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             labelText = Fonts.Text(label, Typography.Label, ink);
-            labelText.TextWrapping = TextWrapping.WrapWholeWords;
+            labelText.TextWrapping = TextWrapping.Wrap;   // WrapWholeWords는 끊을 곳 없는 긴 글을 넘치게 둔다 (G4 15라운드)
             Grid.SetColumn(labelText, row.ColumnDefinitions.Count - 1);
             row.Children.Add(labelText);
         }

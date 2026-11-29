@@ -260,6 +260,7 @@ public sealed class SegmentedChoice : GroupPanel
         foreach (var (value, text) in options)
         {
             var t = Fonts.Text(text, Typography.Label, ui.Brushes.Muted);
+            t.TextWrapping = TextWrapping.Wrap;   // 선택지 하나가 줄보다 넓으면 그 안에서 줄을 바꾼다 (G4 M13 15라운드). 폭 제약이 없으면 한 줄 그대로
             var bg = Pill.Apply(new Border { Padding = new Thickness(Space.S4, Space.S2 - Space.S0, Space.S4, Space.S2 - Space.S0), Background = ui.Brushes.Transparent, Child = t });
             var b = new RadioButton
             {

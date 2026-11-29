@@ -108,31 +108,42 @@ public sealed partial class ShowcaseWindow
     }
 
     /// <summary>
-    /// 머리 단추 줄 자체 시험 (G4 M13 14라운드): 줄보다 넓은 이름의 단추와 탭 묶음을 좁은 폭(입력 칸 중간 폭)의 단추 줄에 넣는다.
-    /// fits = 모든 항목이 줄 폭 안, wrapped = 넓은 단추의 이름이 줄을 바꿔 단추가 높아짐, lines = 항목이 두 줄 이상에 놓임.
+    /// 머리 단추 줄 자체 시험 (G4 M13 14·15라운드): 좁은 폭(입력 칸 중간 폭)의 단추 줄에 탭 묶음, 선택지 하나가 줄보다 넓은 탭 묶음,
+    /// 작은 단추, 띄어쓰기 없이 줄보다 넓은 이름의 단추를 넣는다.
+    /// fits = 모든 항목이 줄 폭 안, clipped = 그 안에서 잘리거나 넘친 글(넘침 검사, 줄바꿈 글 포함), wrapped = 넓은 단추가 제약 없을 때보다 높아짐,
+    /// lines = 앞 줄의 아래 경계 아래에서 시작한 줄 수.
     /// </summary>
     private object ActionRowSelfTest()
     {
         double width = Size.FieldM;
+        const string wideLabel = "다른위치의기록을여는띄어쓰기없는아주긴단추이름";
         var tabs = new SegmentedChoice(ui, "selftest.actionrow.tabs", "보기", [("a", "측정 목록"), ("b", "진단 기록")], "a");
+        var longTabs = new SegmentedChoice(ui, "selftest.actionrow.longtabs", "보낼 곳", [("a", "다른 사람에게 보낼 때 (가리기) 선택지 하나가 줄보다 넓음"), ("b", "나만 볼 때")], "a");
         var small = new GlassButton(ui, ButtonKind.Secondary, "selftest.actionrow.small", "비교", Icons.Layers);
-        var wide = new GlassButton(ui, ButtonKind.Ghost, "selftest.actionrow.wide", "다른 위치의 기록 열기 (단추 줄보다 넓은 이름)", Icons.Layers);
+        var wide = new GlassButton(ui, ButtonKind.Ghost, "selftest.actionrow.wide", wideLabel, Icons.Layers);
+        var twin = new GlassButton(ui, ButtonKind.Ghost, "selftest.actionrow.twin", wideLabel, Icons.Layers);   // 트리 밖: 제약 없는 크기
+        twin.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         var actions = new ActionRow { Spacing = Space.S2, LineSpacing = Space.S2 };
-        actions.Children.Add(tabs);
-        actions.Children.Add(small);
-        actions.Children.Add(wide);
+        foreach (var e in new UIElement[] { tabs, longTabs, small, wide }) actions.Children.Add(e);
         var box = new StackPanel { Width = width, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
         box.Children.Add(actions);
         root.Children.Add(box);
         try
         {
             root.UpdateLayout();
-            var items = new FrameworkElement[] { tabs, small, wide };
+            var items = new FrameworkElement[] { tabs, longTabs, small, wide };
             var bounds = items.Select(e => e.TransformToVisual(box).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight))).ToArray();
             bool fits = bounds.All(b => b.X >= -0.5 && b.X + b.Width <= width + 0.5);
-            bool wrapped = wide.ActualHeight > small.ActualHeight + 1;
-            int lines = bounds.Select(b => Math.Round(b.Y)).Distinct().Count();
-            return new { kind = "actionrow", width, natural = actions.NaturalWidth, fits, wrapped, lines,
+            var clipped = LayoutProbe.OverflowedTexts(box, root);
+            bool wrapped = wide.ActualHeight > twin.DesiredSize.Height + 1;
+            int lines = 1;
+            double lineBottom = bounds[0].Y + bounds[0].Height;
+            foreach (var b in bounds.Skip(1))
+            {
+                if (b.Y >= lineBottom - 0.5) { lines++; lineBottom = b.Y + b.Height; }
+                else lineBottom = Math.Max(lineBottom, b.Y + b.Height);
+            }
+            return new { kind = "actionrow", width, natural = actions.NaturalWidth, wideNatural = twin.DesiredSize.Width, fits, clipped, wrapped, lines,
                 items = bounds.Select(b => new { x = b.X, y = b.Y, w = b.Width, h = b.Height }) };
         }
         finally { root.Children.Remove(box); }
