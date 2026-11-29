@@ -151,6 +151,8 @@ public sealed class ShowcaseTests
         Assert.False(result.GetProperty("wide").GetBoolean(), "넉넉한 칸(1000)의 같은 글을 넘침으로 봄");
         Assert.True(result.GetProperty("clipped").GetBoolean(), "자기 칸은 넉넉하나 조상이 좁은 칸에서 자르는 글을 넘침으로 잡지 못함 (G4 13라운드)");
         Assert.False(result.GetProperty("scaled").GetBoolean(), "좁은 칸에 맞게 Viewbox로 줄인 글을 넘침으로 봄 (G4 13라운드)");
+        Assert.True(result.GetProperty("wholeWords").GetBoolean(), "좁은 칸에서 끊을 곳 없는 긴 낱말의 WrapWholeWords 넘침을 잡지 못함 (G4 16라운드)");
+        Assert.False(result.GetProperty("forced").GetBoolean(), "같은 낱말을 Wrap으로 칸 안에서 줄바꿈한 글을 넘침으로 봄 (G4 16라운드)");
         app.Close();
     }
 
@@ -163,7 +165,10 @@ public sealed class ShowcaseTests
         Assert.True(result.GetProperty("natural").GetDouble() > result.GetProperty("width").GetDouble(), "시험 단추 줄이 좁은 폭보다 넓지 않아 확인이 되지 않음: " + result);
         Assert.True(result.GetProperty("wideNatural").GetDouble() > result.GetProperty("width").GetDouble(), "넓은 단추가 줄보다 넓지 않아 확인이 되지 않음: " + result);
         Assert.True(result.GetProperty("fits").GetBoolean(), "단추·탭이 단추 줄 폭을 넘음 (G4 14라운드): " + result);
+        Assert.True(result.GetProperty("tabOptionNatural").GetDouble() > result.GetProperty("width").GetDouble(), "긴 선택지가 줄보다 넓지 않아 확인이 되지 않음: " + result);
         Assert.True(result.GetProperty("clipped").GetArrayLength() == 0, "탭 선택지·단추 이름이 잘리거나 넘침 (G4 15라운드): " + result);
+        Assert.True(result.GetProperty("wideLabelLines").GetDouble() > 1.5, "끊을 곳 없는 긴 단추 이름이 줄을 바꾸지 않음 (G4 16라운드): " + result);
+        Assert.True(result.GetProperty("tabLabelLines").GetDouble() > 1.5, "줄보다 넓은 선택지 이름이 줄을 바꾸지 않음 (G4 16라운드): " + result);
         Assert.True(result.GetProperty("wrapped").GetBoolean(), "줄보다 넓은 단추 이름이 줄을 바꾸지 않음: " + result);
         Assert.True(result.GetProperty("lines").GetInt32() >= 2, "항목이 다음 줄로 넘어가지 않음: " + result);
         app.Close();

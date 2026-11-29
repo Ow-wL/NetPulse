@@ -76,7 +76,7 @@ public static class LayoutProbe
     /// <summary>
     /// 말줄임표 없이 넘쳐 잘린 한 줄 글 (M13 최종 게이트 시각 검토: '아주 크게'에서 "측정 시간 (분)"·리포트 메모 스위치 이름이
     /// 끝이 잘렸는데 <see cref="TextBlock.IsTextTrimmed"/>는 말줄임표가 있을 때만 참이라 검사를 통과했다).
-    /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 잰다 (줄바꿈 글은 받은 칸 폭에서 잰다: 끊을 곳 없는 긴 글은 줄바꿈 글도 칸을 넘는다, G4 15라운드).
+    /// 같은 글꼴의 트리 밖 글로 제약 없는 폭을 잰다 (줄바꿈 글은 배치된 글 자체의 폭: 끊을 곳 없는 긴 낱말은 줄바꿈 글도 칸을 넘는다, G4 15·16라운드).
     /// <see cref="FrameworkElement.ActualWidth"/>는 TextBlock에서 글 자체 폭이라 쓰지 않고
     /// (G4 12라운드), 글이 받은 배치 칸(layout slot)과 조상이 자르는 오른쪽 끝(배치 칸보다 큰 조상, 스크롤·명시적 Clip)에 견준다.
     /// 세로로 보이지 않는 글(스크롤 밖)은 조상 자름을 보지 않는다. 여러 조각(Inline)으로 된 글은 글꼴이 섞여 재지 않는다.
@@ -94,8 +94,9 @@ public static class LayoutProbe
         if (string.IsNullOrEmpty(tb.Text) || tb.Inlines.Count > 1) return null;
         var own = LayoutInformation.GetLayoutSlot(tb);
         double room = own.Width - tb.Margin.Left - tb.Margin.Right;
-        // 줄바꿈 글은 받은 칸 폭에서 다시 잰다: 끊을 곳 없는 긴 글(WrapWholeWords)은 칸을 넘는다 (G4 M13 15라운드: 줄바꿈 단추 이름이 검사에서 빠졌다)
-        double natural = NaturalWidth(tb, tb.TextWrapping == TextWrapping.NoWrap ? double.PositiveInfinity : Math.Max(0, room));
+        // 줄바꿈 글(G4 M13 15라운드: 줄바꿈 단추 이름이 검사에서 빠졌다)은 배치된 글 자체의 폭(ActualWidth)으로 본다.
+        // 트리 밖 글을 칸 폭으로 재면 DesiredSize가 그 폭으로 줄어 끊을 곳 없는 긴 낱말(WrapWholeWords)의 넘침을 가린다 (G4 16라운드)
+        double natural = tb.TextWrapping == TextWrapping.NoWrap ? NaturalWidth(tb) : tb.ActualWidth;
         if (natural > room + 1) return $"칸 {room:0} < 글 {natural:0}";
         var box = tb.TransformToVisual(root).TransformBounds(new Rect(0, 0, natural, tb.ActualHeight));
         if (box.Y + box.Height <= clip.Y || box.Y >= clip.Y + clip.Height) return null;
@@ -123,26 +124,26 @@ public static class LayoutProbe
         var all = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
         void Walk(DependencyObject node)
         {
-            if (node is TextBlock { IsTextTrimmed: true } t) found.Add(t.Text + " (말줄임)");
-            else if (node is TextBlock tb && Overflow(tb, root, all) is { } why) found.Add(tb.Text + " (" + why + ")");
+            if (node is UIElement { Visibility: Visibility.Collapsed }) return;   // Report와 같은 기준: 숨김·폭 0인 글은 보지 않는다 (G4 16라운드)
+            if (node is TextBlock { IsTextTrimmed: true, ActualWidth: > 0 } t) found.Add(t.Text + " (말줄임)");
+            else if (node is TextBlock { ActualWidth: > 0 } tb && Overflow(tb, root, all) is { } why) found.Add(tb.Text + " (" + why + ")");
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Walk(VisualTreeHelper.GetChild(node, i));
         }
         Walk(scope);
         return found;
     }
 
-    /// <summary>같은 글꼴·줄바꿈의 트리 밖 글을 <paramref name="width"/> 폭에서 잰 폭 (한 줄 글은 무한 폭으로).</summary>
-    private static double NaturalWidth(TextBlock tb, double width)
+    /// <summary>같은 글꼴의 트리 밖 한 줄 글을 제약 없는 폭으로 잰 폭.</summary>
+    private static double NaturalWidth(TextBlock tb)
     {
         var probe = new TextBlock
         {
             Text = tb.Text, FontFamily = tb.FontFamily, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontStyle = tb.FontStyle,
             FontStretch = tb.FontStretch, CharacterSpacing = tb.CharacterSpacing, Padding = tb.Padding, TextLineBounds = tb.TextLineBounds,
             OpticalMarginAlignment = tb.OpticalMarginAlignment, IsTextScaleFactorEnabled = tb.IsTextScaleFactorEnabled,
-            FlowDirection = tb.FlowDirection, Language = tb.Language, TextWrapping = tb.TextWrapping,
-            LineHeight = tb.LineHeight, LineStackingStrategy = tb.LineStackingStrategy,
+            FlowDirection = tb.FlowDirection, Language = tb.Language,
         };
-        probe.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         return probe.DesiredSize.Width;
     }
 
@@ -153,11 +154,20 @@ public static class LayoutProbe
     /// <item>Wide: 창 폭 칸에 넣은 같은 글 → 넘침 아님</item>
     /// <item>Clipped: 자기 칸은 넉넉하지만(창 폭 묶음) 그 묶음이 좁은 칸에 잘림 → 넘침 (조상)</item>
     /// <item>Scaled: 같은 좁은 칸 안에서 Viewbox로 그 폭에 맞게 줄인 같은 글 → 넘침 아님 (루트 좌표로 잼)</item>
+    /// <item>WholeWords: 좁은 칸에 끊을 곳 없는 긴 영문 낱말을 WrapWholeWords로 → 넘침 (줄바꿈 글도 봄, G4 16라운드)</item>
+    /// <item>Forced: 같은 낱말을 Wrap으로 → 넘침 아님 (칸 폭에서 강제로 줄을 바꿈)</item>
     /// </list>
     /// </summary>
-    public static (bool Narrow, bool Wide, bool Clipped, bool Scaled) SelfCheck(Panel host)
+    public static (bool Narrow, bool Wide, bool Clipped, bool Scaled, bool WholeWords, bool Forced) SelfCheck(Panel host)
     {
         const string text = "넘침 검사 자체 시험 문장 (끝까지 보여야 합니다)";
+        const string token = "OverflowProbeSelfTestUnbreakableToken";
+        TextBlock Token(TextWrapping wrapping)
+        {
+            var t = new TextBlock { Text = token, TextWrapping = wrapping };
+            Fonts.Apply(t, Typography.Body);
+            return t;
+        }
         TextBlock Line()
         {
             var t = new TextBlock { Text = text };
@@ -183,13 +193,17 @@ public static class LayoutProbe
         box.Children.Add(Fixed(NetPulse.Design.Tokens.Size.WindowWidth, wideText));
         box.Children.Add(Clipper(clippedText));
         box.Children.Add(Clipper(scaler));
+        TextBlock wholeWords = Token(TextWrapping.WrapWholeWords), forced = Token(TextWrapping.Wrap);
+        box.Children.Add(Fixed(NetPulse.Design.Tokens.Size.FieldS, wholeWords));
+        box.Children.Add(Fixed(NetPulse.Design.Tokens.Size.FieldS, forced));
         host.Children.Add(box);
         try
         {
             host.UpdateLayout();
             var all = new Rect(0, 0, host.ActualWidth, host.ActualHeight);
             return (Overflow(narrowText, host, all) is not null, Overflow(wideText, host, all) is not null,
-                Overflow(clippedText, host, all) is not null, Overflow(scaledText, host, all) is not null);
+                Overflow(clippedText, host, all) is not null, Overflow(scaledText, host, all) is not null,
+                Overflow(wholeWords, host, all) is not null, Overflow(forced, host, all) is not null);
         }
         finally { host.Children.Remove(box); }
     }
