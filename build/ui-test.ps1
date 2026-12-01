@@ -10,7 +10,10 @@
   결과는 artifacts/<SHA>/ui-test.json. 시작할 때 이전 결과를 지운다 (재사용하지 않는다).
 
   M12 설계 G2: -PerfProfile로 성능 프로필을 고른다 (standard = 데스크톱 기준, low = 노트북 최종 게이트). 하드웨어를 자동 감지하지 않는다.
-  -PerfRepeat n이면 전체 실행 뒤 성능 시험만 n-1번 더 돌려 모두 보존하고, 모두 통과해야 통과다 (최종 후보는 3).
+  -PerfRepeat n이면 전체 실행 뒤 성능 시험만 n-1번 더 돌려 모두 보존하고, 모두 통과해야 통과다.
+  M13 (사용자 결정 "2/3 판정으로 진행", DECISIONS "M13 기록 화면 후반 2/3 판정"): 최종 후보는 -PerfRepeat 4 (UI 전체 안 1회 + 후반 3회).
+  -PerfRepeat 4일 때만 후반 3회의 기록 화면 긴 간격 횟수를 회차 단위 3회 중 2회로 판정한다. 그 밖의 모든 기준(1회차 전체, 최대 간격,
+  주사율, 표본, 메모리, 다른 성능 시험)은 매 회차 그대로다. 결과는 ui-test.json·g5.json의 recordsLate에 회차별 초과 구간과 함께 남긴다.
   실행 환경(CPU·GPU·RAM, OS, 해상도·배율, 전원, 효과 줄이기)은 ui/perf-env.json에 남긴다 (로컬 산출물).
 #>
 param(
@@ -116,12 +119,14 @@ if ($null -eq $failed) {
             New-Item -ItemType Directory $extract | Out-Null
             $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $extract
             $env:NETPULSE_UITEST_OUT = Join-Path $runDir 'captures'
+            if ($PerfRepeat -eq 4) { $env:NETPULSE_PERF_DEFER_RECORDS_GAPS = '1' }   # 시험의 Perf.LongGapsDeferred (후반 회차만)
             $filter = @($perfTests | ForEach-Object { '--filter-method'; $_ })
             $commands += Invoke-Step "perf-run-$n" 2400 'dotnet' (@('test', '--project', 'tests/NetPulse.UiTests', '-c', 'Release', '--no-build', '--report-xunit-trx', '--results-directory', $runTrx) + $filter) $runDir
         } catch { $runError = $_.Exception.Message }
         finally {
             Remove-Item Env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -ErrorAction SilentlyContinue
             Remove-Item -Recurse -Force $extract -ErrorAction SilentlyContinue
+            Remove-Item Env:NETPULSE_PERF_DEFER_RECORDS_GAPS -ErrorAction SilentlyContinue
             $env:NETPULSE_UITEST_OUT = $mainOut
         }
         $runSummary = $null
@@ -131,6 +136,17 @@ if ($null -eq $failed) {
         $perfRuns += [ordered]@{ run = $n; tests = $runSummary; passed = $runPassed; error = $runError }
         if (-not $runPassed -and $null -eq $failed) { $failed = "성능 시험 반복 $n 실패: $runError" }
     }
+}
+# 기록 화면 후반 긴 간격 3회 중 2회 (-PerfRepeat 4만). 후반 회차가 돌지 않았으면(UI 실패) 판정하지 않는다 — 그 실행은 이미 실패다
+$recordsLate = $null
+if ($PerfRepeat -eq 4 -and $perfRuns.Count -gt 0) {
+    $recordsLate = Get-RecordsLateVerdict @($perfRuns | ForEach-Object { [pscustomobject]@{ run = $_.run; dir = Join-Path $uiDir "perf-run-$($_.run)" } }) 2
+    foreach ($r in $recordsLate.runs) {
+        $detail = if ($r.ok) { '기준 안' } else { (@($r.over | ForEach-Object { "$($_.segment) $([math]::Round([double]$_.max, 1)) ms·$($_.longGaps)회" }) + @($r.note | Where-Object { $_ })) -join ', ' }
+        Write-Host "기록 화면 후반 $($r.run)회차: $detail"
+    }
+    Write-Host "기록 화면 후반 긴 간격: 3회 중 $($recordsLate.okCount)회 기준 안 (필요 $($recordsLate.required)회) → $(if ($recordsLate.passed) { '통과' } else { '실패' })"
+    if (-not $recordsLate.passed -and $null -eq $failed) { $failed = "기록 화면 후반 긴 간격: 3회 중 $($recordsLate.okCount)회만 기준 안 (필요 $($recordsLate.required)회)" }
 }
 $trx = Get-ChildItem $trxDir -Filter *.trx -ErrorAction SilentlyContinue | Select-Object -First 1
 $summary = if ($trx) { $neutral = Join-Path $uiDir 'ui-tests.trx'; Move-Item $trx.FullName $neutral; Read-TrxSummary $neutral } else { $null }
@@ -146,6 +162,7 @@ $result = [ordered]@{
     perfProfile    = $PerfProfile
     perfRepeat     = $PerfRepeat
     perfRuns       = $perfRuns
+    recordsLate    = $recordsLate
     tests          = $summary
     captures       = @(Get-ChildItem $env:NETPULSE_UITEST_OUT -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object { "ui/captures/$($_.Name)" })
     passed         = [bool]($null -eq $failed -and (Test-AllPassed $summary))
@@ -276,6 +293,7 @@ if (Test-Path $g5Dir) {
             environment = if (Test-Path (Join-Path $uiDir 'perf-env.json')) { Get-Content (Join-Path $uiDir 'perf-env.json') -Encoding UTF8 -Raw | ConvertFrom-Json } else { $null }
             showcase = & $read 'perf-showcase'; measure = & $read 'perf-measure'; records = & $read 'perf-records'; report = & $read 'perf-report'
             runs = $perfRuns
+            recordsLate = $recordsLate
         }
         captures       = $captures
     }

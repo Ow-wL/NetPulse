@@ -130,7 +130,8 @@ public sealed class M7G5Tests
             {
                 string seg = s.GetProperty("Segment").GetString()!;
                 if (s.GetProperty("Samples").GetInt32() < 10) problems.Add($"{seg} 프레임 표본 {s.GetProperty("Samples").GetInt32()}개 (10개 미만)");
-                verdicts.Add(Perf.Check(s, PerfKind.Transition, problems));   // M12 설계 G2
+                // M12 설계 G2. M13: -PerfRepeat 4의 후반 회차에서는 긴 간격 초과를 미루고 ui-test.ps1이 3회 중 2회로 판정한다 (Perf.LongGapsDeferred)
+                verdicts.Add(Perf.Check(s, PerfKind.Transition, problems, Perf.LongGapsDeferred));
             }
             Perf.Record("records", verdicts);
             long peak = bench.GetProperty("peakPrivateMb").GetInt64();

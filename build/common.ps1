@@ -313,3 +313,34 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
     if ([string]$inst.sha256 -ne [string]$setupRecord.sha256) { throw '설치기 기록의 해시가 파일 기록과 다릅니다.' }
     return $info
 }
+
+# M13 사용자 결정 "2/3 판정으로 진행" (DECISIONS "M13 기록 화면 후반 2/3 판정"): -PerfRepeat 4의 후반 3회에서
+# 기록 화면 구간의 긴 간격만 회차 단위 3회 중 2회로 판정한다. 회차는 필수 8구간이 모두 있고 모두 pass일 때만 기준 안이다.
+# 최대 간격·주사율·표본·메모리는 시험이 매 회차 그대로 실패시킨다 (Perf.LongGapsDeferred). 판정 파일이 없는 회차는 기준 밖으로 센다.
+function Get-RecordsLateVerdict([object[]] $RunDirs, [int] $Required) {
+    $segments = @('records-enter', 'records-open', 'records-timeline', 'records-switch', 'records-compare', 'records-nav-during-analysis', 'records-reenter', 'records-after-memo')
+    $runs = @()
+    foreach ($r in $RunDirs) {
+        $file = Join-Path $r.dir 'captures\g5\perf-records.json'
+        $over = @()
+        $ok = $false
+        $note = $null
+        if (Test-Path $file) {
+            $verdicts = @((Get-Content $file -Encoding UTF8 -Raw | ConvertFrom-Json).verdicts)
+            $seen = @($verdicts | ForEach-Object { [string]$_.segment })
+            $missing = @($segments | Where-Object { $_ -notin $seen })
+            $over = @($verdicts | Where-Object { -not $_.pass } | ForEach-Object { [ordered]@{ segment = [string]$_.segment; max = $_.max; longGaps = $_.longGaps; deferred = [bool]$_.deferred } })
+            if ($missing.Count -gt 0) { $note = "구간 없음: $($missing -join ', ')" }
+            $ok = ($missing.Count -eq 0 -and $over.Count -eq 0)
+        } else { $note = '판정 파일 없음' }
+        $runs += [ordered]@{ run = $r.run; ok = $ok; over = $over; note = $note }
+    }
+    $okCount = @($runs | Where-Object { $_.ok }).Count
+    [ordered]@{
+        rule     = 'records-long-gaps-2-of-3'
+        required = $Required
+        runs     = $runs
+        okCount  = $okCount
+        passed   = [bool]($runs.Count -ge 3 -and $okCount -ge $Required)
+    }
+}
