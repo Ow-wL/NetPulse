@@ -317,12 +317,16 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
 # M13 사용자 결정 "2/3 판정으로 진행" (DECISIONS "M13 기록 화면 후반 2/3 판정"): -PerfRepeat 4의 후반 3회에서
 # 기록 화면 구간의 긴 간격만 회차 단위 3회 중 2회로 판정한다. 회차는 필수 8구간이 모두 있고 모두 pass(참)일 때만 기준 안이다.
 # 최대 간격·주사율·표본·메모리는 시험이 매 회차 그대로 실패시킨다 (Perf.LongGapsDeferred).
-# 증거가 빠지면 판정하지 않고 실패다 (G4 18·19라운드): 서로 다른 회차가 정확히 3개, 회차마다 읽을 수 있는 판정 파일,
-# 필수 8구간이 각각 정확히 하나, 불리언 pass가 있어야 하고, pass가 거짓인 구간은 모두 deferred가 참이며 최대(숫자)·긴 간격(정수)이 있어야 한다.
-# 빠진 사유는 incomplete에 남는다. 이 함수는 예외를 던지지 않는다 (읽기·해석 오류도 사유로 남긴다).
+# 증거가 빠지거나 맞지 않으면 판정하지 않고 실패다 (G4 18~20라운드):
+# - 서로 다른 회차가 정확히 3개, 회차마다 읽을 수 있는 판정 파일 (최상위는 객체 하나, verdicts는 배열)
+# - 필수 8구간이 각각 정확히 하나, 구간마다 불리언 pass, 숫자 max, 정수 longGaps, 적용 기준 applied.max(숫자)·applied.longGaps(정수)
+# - pass 참은 실측이 적용 기준 안이어야 하고, pass 거짓은 deferred 참이면서 max는 기준 안·longGaps만 기준 위여야 한다 (미룰 수 있는 경우)
+# 빠지거나 맞지 않은 사유는 incomplete에 남는다. over에는 검증된 값([double] max, [int] longGaps)만 넣는다.
+# 이 함수는 예외를 던지지 않는다 (읽기·해석 오류도 사유로 남긴다).
 function Get-RecordsLateVerdict([object[]] $RunDirs, [int] $Required) {
     $segments = @('records-enter', 'records-open', 'records-timeline', 'records-switch', 'records-compare', 'records-nav-during-analysis', 'records-reenter', 'records-after-memo')
     $isNumber = { param($v) $v -is [double] -or $v -is [int] -or $v -is [long] -or $v -is [decimal] }
+    $isInt = { param($v) $v -is [int] -or $v -is [long] }
     $runs = @()
     $incomplete = @()
     $runIds = @(@($RunDirs) | ForEach-Object { $_.run })
@@ -335,8 +339,12 @@ function Get-RecordsLateVerdict([object[]] $RunDirs, [int] $Required) {
         $verdicts = $null
         if (-not (Test-Path $file)) { $notes += '판정 파일 없음' }
         else {
-            try { $verdicts = @((Get-Content $file -Encoding UTF8 -Raw | ConvertFrom-Json).verdicts | Where-Object { $null -ne $_ }) }
-            catch { $notes += "판정 파일을 읽지 못함: $($_.Exception.Message)" }
+            try {
+                $parsed = Get-Content $file -Encoding UTF8 -Raw | ConvertFrom-Json
+                if ($null -eq $parsed -or $parsed -is [array]) { $notes += '판정 파일 형식이 다름 (최상위가 객체 하나가 아님)' }
+                elseif ($parsed.verdicts -isnot [array]) { $notes += '판정 파일 형식이 다름 (verdicts가 배열이 아님)' }
+                else { $verdicts = @($parsed.verdicts | Where-Object { $null -ne $_ }) }
+            } catch { $notes += "판정 파일을 읽지 못함: $($_.Exception.Message)" }
         }
         if ($null -ne $verdicts) {
             $names = @($verdicts | ForEach-Object { [string]$_.segment })
@@ -344,14 +352,20 @@ function Get-RecordsLateVerdict([object[]] $RunDirs, [int] $Required) {
             if ($missing.Count -gt 0) { $notes += "구간 없음: $($missing -join ', ')" }
             $dups = @($names | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
             if ($dups.Count -gt 0) { $notes += "구간 중복: $($dups -join ', ')" }
-            $badPass = @($verdicts | Where-Object { $_.pass -isnot [bool] } | ForEach-Object { [string]$_.segment })
-            if ($badPass.Count -gt 0) { $notes += "pass 값이 불리언이 아님: $($badPass -join ', ')" }
-            $failing = @($verdicts | Where-Object { $_.pass -is [bool] -and $_.pass -eq $false })
-            $notDeferred = @($failing | Where-Object { -not ($_.deferred -is [bool] -and $_.deferred) } | ForEach-Object { [string]$_.segment })
-            if ($notDeferred.Count -gt 0) { $notes += "미루지 않은 실패 구간: $($notDeferred -join ', ')" }
-            $noValues = @($failing | Where-Object { -not (& $isNumber $_.max) -or -not ($_.longGaps -is [int] -or $_.longGaps -is [long]) } | ForEach-Object { [string]$_.segment })
-            if ($noValues.Count -gt 0) { $notes += "초과 구간의 최대·긴 간격 값이 없음: $($noValues -join ', ')" }
-            $over = @($failing | ForEach-Object { [ordered]@{ segment = [string]$_.segment; max = $_.max; longGaps = $_.longGaps; deferred = ($_.deferred -is [bool] -and $_.deferred) } })
+            foreach ($v in $verdicts) {
+                $seg = [string]$v.segment
+                if ($v.pass -isnot [bool]) { $notes += "$seg pass 값이 불리언이 아님"; continue }
+                if (-not (& $isNumber $v.max) -or -not (& $isInt $v.longGaps) -or $null -eq $v.applied -or -not (& $isNumber $v.applied.max) -or -not (& $isInt $v.applied.longGaps)) {
+                    $notes += "$seg 최대·긴 간격·적용 기준 값이 없거나 형식이 다름"; continue
+                }
+                $max = [double]$v.max; $gaps = [int]$v.longGaps; $capMax = [double]$v.applied.max; $capGaps = [int]$v.applied.longGaps
+                $deferred = ($v.deferred -is [bool] -and $v.deferred)
+                if ($v.pass) {
+                    if ($max -gt $capMax -or $gaps -gt $capGaps) { $notes += "$seg pass 참인데 실측이 기준 밖 ($($max) ms·$($gaps)회, 기준 $($capMax) ms·$($capGaps)회)" }
+                } elseif (-not $deferred) { $notes += "$seg 미루지 않은 실패" }
+                elseif ($max -gt $capMax -or $gaps -le $capGaps) { $notes += "$seg 미룸과 실측이 맞지 않음 ($($max) ms·$($gaps)회, 기준 $($capMax) ms·$($capGaps)회)" }
+                else { $over += [ordered]@{ segment = $seg; max = $max; longGaps = $gaps; applied = [ordered]@{ max = $capMax; longGaps = $capGaps }; deferred = $true } }
+            }
             $ok = ($notes.Count -eq 0 -and $over.Count -eq 0)
         }
         foreach ($n in $notes) { $incomplete += "$($r.run)회차 $n" }

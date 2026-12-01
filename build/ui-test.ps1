@@ -144,7 +144,7 @@ $recordsLate = $null
 if ($PerfRepeat -eq 4 -and $perfRuns.Count -gt 0) {
     $recordsLate = Get-RecordsLateVerdict @($perfRuns | ForEach-Object { [pscustomobject]@{ run = $_.run; dir = Join-Path $uiDir "perf-run-$($_.run)" } }) 2
     foreach ($r in $recordsLate.runs) {
-        $detail = if ($r.ok) { '기준 안' } else { (@($r.over | ForEach-Object { "$($_.segment) $([math]::Round([double]$_.max, 1)) ms·$($_.longGaps)회" }) + @($r.notes)) -join ', ' }
+        $detail = if ($r.ok) { '기준 안' } else { (@($r.over | ForEach-Object { ('{0} {1:0.0} ms·{2}회' -f $_.segment, $_.max, $_.longGaps) }) + @($r.notes)) -join ', ' }
         Write-Host "기록 화면 후반 $($r.run)회차: $detail"
     }
     if (@($recordsLate.incomplete).Count -gt 0) {
