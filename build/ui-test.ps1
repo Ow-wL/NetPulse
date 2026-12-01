@@ -57,6 +57,8 @@ New-Item -ItemType Directory -Force $uiDir | Out-Null
 $env:NETPULSE_EXE = Join-Path $app 'ClutchLink.exe'
 $env:NETPULSE_UITEST_OUT = Join-Path $uiDir 'captures'
 $env:NETPULSE_PERF_PROFILE = $PerfProfile   # 시험이 읽는다 (Perf.Profile, FrameContract)
+# 긴 간격 미루기는 -PerfRepeat 4의 후반 회차에만 켠다. 부모에서 물려받은 값이 1회차(UI 전체)나 다른 반복 수에 새지 않게 먼저 지운다 (G4 M13 18라운드 차단)
+Remove-Item Env:NETPULSE_PERF_DEFER_RECORDS_GAPS -ErrorAction SilentlyContinue
 
 # 실행 환경 기록 (M12 설계 G2): 성능 결과가 어떤 PC에서 나왔는지. 이름·주소·사용자 정보는 넣지 않는다
 function Get-PerfEnvironment {
@@ -142,11 +144,16 @@ $recordsLate = $null
 if ($PerfRepeat -eq 4 -and $perfRuns.Count -gt 0) {
     $recordsLate = Get-RecordsLateVerdict @($perfRuns | ForEach-Object { [pscustomobject]@{ run = $_.run; dir = Join-Path $uiDir "perf-run-$($_.run)" } }) 2
     foreach ($r in $recordsLate.runs) {
-        $detail = if ($r.ok) { '기준 안' } else { (@($r.over | ForEach-Object { "$($_.segment) $([math]::Round([double]$_.max, 1)) ms·$($_.longGaps)회" }) + @($r.note | Where-Object { $_ })) -join ', ' }
+        $detail = if ($r.ok) { '기준 안' } else { (@($r.over | ForEach-Object { "$($_.segment) $([math]::Round([double]$_.max, 1)) ms·$($_.longGaps)회" }) + @($r.notes)) -join ', ' }
         Write-Host "기록 화면 후반 $($r.run)회차: $detail"
     }
-    Write-Host "기록 화면 후반 긴 간격: 3회 중 $($recordsLate.okCount)회 기준 안 (필요 $($recordsLate.required)회) → $(if ($recordsLate.passed) { '통과' } else { '실패' })"
-    if (-not $recordsLate.passed -and $null -eq $failed) { $failed = "기록 화면 후반 긴 간격: 3회 중 $($recordsLate.okCount)회만 기준 안 (필요 $($recordsLate.required)회)" }
+    if (@($recordsLate.incomplete).Count -gt 0) {
+        Write-Host "기록 화면 후반 긴 간격: 증거 미완료 → 실패 ($(@($recordsLate.incomplete) -join '; '))"
+        if ($null -eq $failed) { $failed = "기록 화면 후반 긴 간격 증거 미완료: $(@($recordsLate.incomplete) -join '; ')" }
+    } else {
+        Write-Host "기록 화면 후반 긴 간격: 3회 중 $($recordsLate.okCount)회 기준 안 (필요 $($recordsLate.required)회) → $(if ($recordsLate.passed) { '통과' } else { '실패' })"
+        if (-not $recordsLate.passed -and $null -eq $failed) { $failed = "기록 화면 후반 긴 간격: 3회 중 $($recordsLate.okCount)회만 기준 안 (필요 $($recordsLate.required)회)" }
+    }
 }
 $trx = Get-ChildItem $trxDir -Filter *.trx -ErrorAction SilentlyContinue | Select-Object -First 1
 $summary = if ($trx) { $neutral = Join-Path $uiDir 'ui-tests.trx'; Move-Item $trx.FullName $neutral; Read-TrxSummary $neutral } else { $null }

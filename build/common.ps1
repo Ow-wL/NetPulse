@@ -315,32 +315,43 @@ function Test-Release([string] $Artifacts, [string] $Commit) {
 }
 
 # M13 사용자 결정 "2/3 판정으로 진행" (DECISIONS "M13 기록 화면 후반 2/3 판정"): -PerfRepeat 4의 후반 3회에서
-# 기록 화면 구간의 긴 간격만 회차 단위 3회 중 2회로 판정한다. 회차는 필수 8구간이 모두 있고 모두 pass일 때만 기준 안이다.
-# 최대 간격·주사율·표본·메모리는 시험이 매 회차 그대로 실패시킨다 (Perf.LongGapsDeferred). 판정 파일이 없는 회차는 기준 밖으로 센다.
+# 기록 화면 구간의 긴 간격만 회차 단위 3회 중 2회로 판정한다. 회차는 필수 8구간이 모두 있고 모두 pass(참)일 때만 기준 안이다.
+# 최대 간격·주사율·표본·메모리는 시험이 매 회차 그대로 실패시킨다 (Perf.LongGapsDeferred).
+# 증거가 빠지면 판정하지 않고 실패다 (G4 18라운드 중요): 회차가 정확히 3개, 회차마다 판정 파일·필수 8구간·불리언 pass가 있어야 하고,
+# pass가 거짓인 구간은 모두 deferred가 참(긴 간격만 넘어 미룬 것)이어야 한다. 빠진 사유는 incomplete에 남는다.
 function Get-RecordsLateVerdict([object[]] $RunDirs, [int] $Required) {
     $segments = @('records-enter', 'records-open', 'records-timeline', 'records-switch', 'records-compare', 'records-nav-during-analysis', 'records-reenter', 'records-after-memo')
     $runs = @()
+    $incomplete = @()
+    if (@($RunDirs).Count -ne 3) { $incomplete += "후반 회차 $(@($RunDirs).Count)개 (3개여야 함)" }
     foreach ($r in $RunDirs) {
         $file = Join-Path $r.dir 'captures\g5\perf-records.json'
         $over = @()
         $ok = $false
-        $note = $null
+        $notes = @()
         if (Test-Path $file) {
             $verdicts = @((Get-Content $file -Encoding UTF8 -Raw | ConvertFrom-Json).verdicts)
             $seen = @($verdicts | ForEach-Object { [string]$_.segment })
             $missing = @($segments | Where-Object { $_ -notin $seen })
-            $over = @($verdicts | Where-Object { -not $_.pass } | ForEach-Object { [ordered]@{ segment = [string]$_.segment; max = $_.max; longGaps = $_.longGaps; deferred = [bool]$_.deferred } })
-            if ($missing.Count -gt 0) { $note = "구간 없음: $($missing -join ', ')" }
-            $ok = ($missing.Count -eq 0 -and $over.Count -eq 0)
-        } else { $note = '판정 파일 없음' }
-        $runs += [ordered]@{ run = $r.run; ok = $ok; over = $over; note = $note }
+            if ($missing.Count -gt 0) { $notes += "구간 없음: $($missing -join ', ')" }
+            $badPass = @($verdicts | Where-Object { $_.pass -isnot [bool] } | ForEach-Object { [string]$_.segment })
+            if ($badPass.Count -gt 0) { $notes += "pass 값이 불리언이 아님: $($badPass -join ', ')" }
+            $failing = @($verdicts | Where-Object { $_.pass -is [bool] -and $_.pass -eq $false })
+            $over = @($failing | ForEach-Object { [ordered]@{ segment = [string]$_.segment; max = $_.max; longGaps = $_.longGaps; deferred = ($_.deferred -is [bool] -and $_.deferred) } })
+            $notDeferred = @($failing | Where-Object { -not ($_.deferred -is [bool] -and $_.deferred) } | ForEach-Object { [string]$_.segment })
+            if ($notDeferred.Count -gt 0) { $notes += "미루지 않은 실패 구간: $($notDeferred -join ', ')" }
+            $ok = ($notes.Count -eq 0 -and $over.Count -eq 0)
+        } else { $notes += '판정 파일 없음' }
+        foreach ($n in $notes) { $incomplete += "$($r.run)회차 $n" }
+        $runs += [ordered]@{ run = $r.run; ok = $ok; over = $over; notes = $notes }
     }
     $okCount = @($runs | Where-Object { $_.ok }).Count
     [ordered]@{
-        rule     = 'records-long-gaps-2-of-3'
-        required = $Required
-        runs     = $runs
-        okCount  = $okCount
-        passed   = [bool]($runs.Count -ge 3 -and $okCount -ge $Required)
+        rule       = 'records-long-gaps-2-of-3'
+        required   = $Required
+        runs       = $runs
+        okCount    = $okCount
+        incomplete = $incomplete
+        passed     = [bool]($incomplete.Count -eq 0 -and $okCount -ge $Required)
     }
 }
