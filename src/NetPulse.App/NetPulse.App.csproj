@@ -11,11 +11,11 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Platforms>x64</Platforms>
-    <AssemblyName>NetPulse</AssemblyName>
+    <AssemblyName>ClutchLink</AssemblyName>
     <RootNamespace>NetPulse.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- 앱·트레이 아이콘 (M9). tools/make-icon.ps1로 만든다 -->
-    <ApplicationIcon>Assets\NetPulse.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\ClutchLink.ico</ApplicationIcon>
     <!-- 단일 파일 묶음은 압축하지 않는다: 이진 검사가 묶음 안 내용을 그대로 본다 (설계 B4) -->
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <!-- 진입점은 Program.cs (M12 설계 B2: 관리 코드에 들어오자마자 시작 단계 기록) -->
@@ -35,7 +35,7 @@
          (Windows App SDK가 IncludeAllContentForSelfExtract를 강제하고, AppContext.BaseDirectory가 풀린 폴더를 가리킨다).
          실행 파일의 해시가 이 파일들을 덮는다. -->
     <Content Include="..\..\assets\fonts\*.otf;..\..\assets\fonts\OFL-Pretendard.txt" Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\NetPulse.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\ClutchLink.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- 사용 조건·라이선스·제3자 고지 (M10 설계 A2·A3): 앱 안에 내장해 exe 하나로도 보인다. LICENSE는 저장소 루트 파일 하나만 둔다 -->
     <None Remove="Legal/**" />
     <Content Remove="Legal/**" />

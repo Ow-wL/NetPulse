@@ -14,7 +14,7 @@ public static class ReportTexts
     /// <summary>단정하는 말 (G2 금지어). 생성 문구 어디에도 없어야 한다.</summary>
     public static readonly string[] Forbidden = ["통신사 장애", "장애", "회선 불량", "불량", "고장", "원인은", "때문에", "탓", "책임이 있", "잘못"];
 
-    public const string Title = "NetPulse 측정 리포트";
+    public const string Title = Product.Name + " 측정 리포트";
 
     public const string Intro =
         "이 문서는 이 PC에서 관측한 응답·지연·링크 상태의 기록입니다. 관측한 사실만 적고, 끊김이 어느 장비나 회선에서 생겼는지 단정하지 않습니다.";
@@ -29,7 +29,7 @@ public static class ReportTexts
 
     public const string UnmaskedNote = "가리지 않은 리포트입니다. 대상 이름·주소, 사업자 이름, 네트워크 어댑터 이름, 측정 ID가 그대로 들어 있습니다. 다른 사람에게 보낼 때는 가린 리포트를 만드세요.";
 
-    public const string MaskedNoMemos = "가린 리포트에는 증상 메모를 넣지 않습니다 (자유 글 속 식별 정보를 다 가릴 수 없어서). 메모는 가리기를 끈 리포트에서 넣을 수 있습니다.";
+    public const string MaskedNoMemos = "가린 리포트에는 렉 순간 메모를 넣지 않습니다 (자유 글 속 식별 정보를 다 가릴 수 없어서). 메모는 가리기를 끈 리포트에서 넣을 수 있습니다.";
 
     public const string Masked = "[가림]";
 
@@ -47,7 +47,7 @@ public static class ReportTexts
         "episodes" => "끊김 목록",
         "evidence" => "관측 근거",
         "details" => "끊김 상세",
-        "marks" => "증상 표시와 메모",
+        "marks" => "렉 순간 표시와 메모",
         "diagnoses" => "측정 중 진단",
         _ => "측정 조건",
     };
@@ -214,5 +214,5 @@ public static class ReportTexts
     }
 
     public static string FileName(DateTimeOffset start, int offsetMinutes) =>
-        "NetPulse-리포트-" + start.ToOffset(TimeSpan.FromMinutes(offsetMinutes)).ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture) + ".html";
+        Product.Name + "-리포트-" + start.ToOffset(TimeSpan.FromMinutes(offsetMinutes)).ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture) + ".html";
 }

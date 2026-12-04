@@ -23,9 +23,21 @@ public static class ScreenParts
     /// 초점 위치 비교로는 시스템의 초점 재배치(단추가 빠지며 이동)와 사용자 조작을 가를 수 없어 입력 자체를 본다 (G4 M12 1라운드 4·2라운드 2).
     /// </summary>
     /// <param name="scope">입력을 지켜볼 화면 (지금 창 트리에 붙어 있는 요소. 창의 루트 내용에 건다)</param>
+    // 진행 중인 예약의 정리 (창을 닫을 때 모두 버린다: 2초 타이머가 창이 닫힌 뒤 울리지 않게, G4 M13 8라운드)
+    private static readonly HashSet<Action> pendingFocus = [];
+    private static bool focusClosed;
+
+    /// <summary>창을 닫을 때: 남은 초점 예약을 모두 버리고(타이머 정지·구독 해제) 새 예약을 받지 않는다. UI 스레드에서.</summary>
+    public static void CancelPendingFocus()
+    {
+        focusClosed = true;
+        foreach (var stop in pendingFocus.ToArray()) stop();
+        pendingFocus.Clear();
+    }
+
     public static void FocusWhenReady(Control target, FrameworkElement scope, Func<bool> still)
     {
-        if (!still()) return;
+        if (focusClosed || !still()) return;
         if (target.IsLoaded && target.IsEnabled && target.Focus(FocusState.Programmatic)) return;
         var watch = scope.XamlRoot?.Content as UIElement ?? scope;
         bool done = false;
@@ -45,6 +57,7 @@ public static class ScreenParts
             watch.RemoveHandler(UIElement.KeyDownEvent, key);
             watch.RemoveHandler(UIElement.PointerPressedEvent, pointer);
             timer.Stop();
+            pendingFocus.Remove(Stop);
         }
         void Try()
         {
@@ -63,6 +76,7 @@ public static class ScreenParts
         target.IsEnabledChanged += enabled;
         watch.AddHandler(UIElement.KeyDownEvent, key, true);
         watch.AddHandler(UIElement.PointerPressedEvent, pointer, true);
+        pendingFocus.Add(Stop);
         timer.Start();
     }
 
@@ -118,7 +132,7 @@ public static class ScreenParts
         var stack = new Grid { RowSpacing = Space.S3 };
         stack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         stack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        // 제목이 먼저 자리를 갖고, 남은 폭에 작은 글(줄임표)과 행동을 둔다 (좁은 창에서 제목이 사라지지 않게)
+        // 제목이 먼저 자리를 갖고, 남은 폭에 작은 글(줄 바꿈)과 행동을 둔다 (좁은 창에서 제목이 사라지지 않게)
         var head = new Grid { ColumnSpacing = Space.S3 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -127,10 +141,11 @@ public static class ScreenParts
         t.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAutomationId(t, id + ".title");   // 실측 대비 시험이 찾는 카드 제목 (M11 설계 C2)
         head.Children.Add(t);
-        var n = Fonts.Text(note ?? "", Typography.Caption, ui.Brushes.Muted);
+        // 작은 글은 남은 폭에서 줄을 바꾼다 (M13 노트북 확인: '아주 크게'·150%에서 줄임표로 잘렸다. 줄임표는 배치 검사의 글자 잘림)
+        var n = Fonts.Wrapped(note ?? "", Typography.Caption, ui.Brushes.Muted);
         n.VerticalAlignment = VerticalAlignment.Center;
         n.HorizontalAlignment = HorizontalAlignment.Right;
-        n.TextTrimming = TextTrimming.CharacterEllipsis;
+        n.TextAlignment = TextAlignment.Right;
         AutomationProperties.SetName(n, note ?? "");
         AutomationProperties.SetAutomationId(n, id + ".note");
         Grid.SetColumn(n, 1);

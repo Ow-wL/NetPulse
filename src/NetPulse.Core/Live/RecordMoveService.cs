@@ -7,8 +7,8 @@ namespace NetPulse.Core.Live;
 public sealed record MoveLog(string Kind, string From, string To, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, string> Hashes, IReadOnlyList<string> Done,
     string Step = "moving");
 
-/// <summary>기록 위치 설정 (설정 파일 records 묶음).</summary>
-public sealed record RecordFolders(string? Folder, IReadOnlyList<string> Extra, MoveLog? Move);
+/// <summary>기록 위치 설정 (설정 파일 records 묶음). <see cref="ReadOnly"/>는 이전 이름의 기록 위치 (M13 A1-8, 저장 때 바꾸지 않는다).</summary>
+public sealed record RecordFolders(string? Folder, IReadOnlyList<string> Extra, MoveLog? Move, IReadOnlyList<string>? ReadOnly = null);
 
 /// <summary>설정 파일을 읽고 쓰는 길 (앱이 SettingsStore로 잇는다). 저장은 쓰기 뒤 다시 읽어 확인한 결과.</summary>
 public interface IRecordFolderSettings
@@ -43,7 +43,8 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
     {
         var f = settings.Read();
         var userData = Path.GetDirectoryName(world.DefaultRecordFolder) ?? world.DefaultRecordFolder;
-        return new KnownLocations(world.CurrentRecordFolder, f.Extra, world.FallbackRecordFolder, userData, world.DefaultRecordFolder);
+        return new KnownLocations(world.CurrentRecordFolder, f.Extra, world.FallbackRecordFolder, userData, world.DefaultRecordFolder,
+            [.. world.ReadOnlyRecordPaths, .. f.ReadOnly ?? []]);
     }
 
     /// <summary>종류별 원본들과 목적지. 목적지와 같은 위치는 원본에서 뺀다 (자기 자신으로 옮기면 "이미 있음"으로 보고 지운다).</summary>
@@ -51,6 +52,26 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
     {
         var (sources, dest) = RouteRaw(kind, picked);
         return ([.. sources.Where(s => !SameReal(s, dest))], dest);
+    }
+
+    /// <summary>원본·목적지 중 이전 이름의 기록 위치(읽기 전용)에 걸린 것이 있으면 이유 (M13 A1-8: UI뿐 아니라 서비스에서도 막는다).</summary>
+    private string? ReadOnlyReason(IEnumerable<string> sources, string dest)
+    {
+        var f = settings.Read();
+        IReadOnlyList<string> roots = [.. world.ReadOnlyRecordPaths, .. f.ReadOnly ?? []];
+        if (roots.Count == 0) return null;
+        if (RecordFolderRules.UnderAny(dest, roots, resolve)) return RecordFolderRules.ReadOnlyName + "에는 쓸 수 없습니다 (읽기 전용).";
+        if (sources.Any(s => RecordFolderRules.UnderAny(s, roots, resolve))) return RecordFolderRules.ReadOnlyName + "의 기록은 옮길 수 없습니다 (읽기 전용).";
+        return null;
+    }
+
+    /// <summary>경로들 중 읽기 전용 위치와 같거나 그 안이거나 그 위치를 품는 것이 있으면 이유.</summary>
+    private string? TouchesReadOnly(IEnumerable<string> paths)
+    {
+        var f = settings.Read();
+        IReadOnlyList<string> roots = [.. world.ReadOnlyRecordPaths, .. f.ReadOnly ?? []];
+        if (roots.Count == 0) return null;
+        return paths.Any(p => RecordFolderRules.Overlaps(p, roots, resolve)) ? RecordFolderRules.ReadOnlyName + "를 품은 기록은 옮길 수 없습니다 (읽기 전용)." : null;
     }
 
     /// <summary>실제 경로까지 풀어 같은 폴더인가 (표기·짧은 이름·정션이 달라도).</summary>
@@ -73,10 +94,13 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
     {
         if (!settings.Writable) return (0, 0, "설정 파일을 저장할 수 없는 실행이라 옮길 수 없습니다.", []);
         var (sources, dest) = Route(kind, picked);
+        if (ReadOnlyReason(sources, dest) is { } ro) return (0, 0, ro, []);
         int count = 0, longest = 0;
         long bytes = 0;
         var conflicts = new List<string>();
         var all = Plans(kind, sources, dest);
+        // 실행 때와 같은 겹침 검사를 확인 대화상자 전에도 (G4 M13 6라운드 사소: 확인을 누른 뒤에야 거절되지 않게)
+        if (TouchesReadOnly(all.SelectMany(p => p.Items).SelectMany(i => i.Segments).Select(s => s.Source)) is { } touch) return (0, 0, touch, []);
         foreach (var plan in all)
         {
             bytes += plan.Bytes; longest = Math.Max(longest, plan.LongestRelative);
@@ -129,6 +153,7 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
         {
             if (host.Snapshot.State is not (HostState.Idle or HostState.NoProfile)) return Report(MoveState.Busy, "측정 중에는 바꿀 수 없습니다.");
             var (sources, dest) = Route(kind, picked);
+            if (ReadOnlyReason(sources, dest) is { } ro) return Report(MoveState.Invalid, ro);
             if (kind == MoveKind.Default) Directory.CreateDirectory(dest);
             // 설정의 기록 위치가 실제 위치(세계)와 어긋나 있으면 옮기지 않는다: 원본·목적지 판정의 근거가 무너진다 (G4 M9 2라운드 a1)
             if (!RecordFolderRules.Same(world.CurrentRecordFolder, settings.Read().Folder ?? world.DefaultRecordFolder))
@@ -136,6 +161,8 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
             if (stop.IsCancellationRequested) return Report(MoveState.Stopped, null);
             // 잠근 뒤 다시 판정 [2-3]: 이 결과가 유일한 근거
             var plans = Plans(kind, sources, dest);
+            // 실제로 옮기거나 지울 조각이 읽기 전용 위치와 같거나 그 안이거나 그 위치를 품으면 아무것도 하지 않는다 (G4 M13 5라운드 차단 2: 원본 루트만 보면 조각 안의 옛 위치를 통째로 옮겼다)
+            if (TouchesReadOnly(plans.SelectMany(p => p.Items).SelectMany(i => i.Segments).Select(s => s.Source)) is { } touch) return Report(MoveState.Invalid, touch);
             // 실행 경계에서도: 원본과 목적지가 같은 폴더면 아무것도 하지 않는다 (자기 기록을 "이미 옮겨짐"으로 지우지 않게)
             if (plans.Any(p => SameReal(p.From, p.To))) return Report(MoveState.Invalid, "옮길 원본이 목적지와 같은 폴더입니다.");
             int longest = plans.Length == 0 ? 0 : plans.Max(p => p.LongestRelative);
@@ -194,12 +221,16 @@ public sealed class RecordMoveService(IAppWorld world, RecordWorkGate gate, Meas
     }
 
     /// <summary>다음 실행 복구 (B3 흐름 9): 일지를 검증하고 맞으면 우리 .moving을 지운다. 맞지 않으면 이유 (자동 동작 없음).</summary>
-    public static (bool Interrupted, string? Problem) Recover(RecordFolders f, string currentFolder)
+    /// <param name="resolve">실제 경로 풀기 (짧은 이름·정션으로 읽기 전용 위치를 가리키는 일지도 막는다, G4 M13 3라운드 차단 2)</param>
+    public static (bool Interrupted, string? Problem) Recover(RecordFolders f, string currentFolder, Func<string, string?>? resolve = null)
     {
         if (f.Move is not { } m) return (false, null);
+        // 일지가 이전 이름의 기록 위치를 가리키면 손대지 않는다 (M13 A1-8: 옛 앱의 .netpulse-moving은 정리하지 않음)
+        if (f.ReadOnly is { Count: > 0 } ro && (RecordFolderRules.UnderAny(m.From, ro, resolve) || RecordFolderRules.UnderAny(m.To, ro, resolve)))
+            return (true, RecordFolderRules.ReadOnlyName + "를 가리키는 옮기기 기록이라 복구하지 않았습니다.");
         var problem = RecordMover.ValidateJournal(m.Kind, m.Step, m.From, m.To, m.Ids, m.Done, currentFolder, f.Extra);
         if (problem is not null) return (true, problem);
-        RecordMover.CleanupOwnMoving(m.To);
+        RecordMover.CleanupOwnMoving(m.To, f.ReadOnly, resolve);
         return (true, null);
     }
 

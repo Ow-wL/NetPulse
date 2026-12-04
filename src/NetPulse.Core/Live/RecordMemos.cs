@@ -4,7 +4,8 @@ using NetPulse.Core.Records;
 namespace NetPulse.Core.Live;
 
 /// <summary>메모 저장 요청 하나의 결과. Latest가 거짓이면 그 사이 더 새 요청이 있어 화면에 반영하지 않는다.</summary>
-public sealed record MemoSaveResult(EventWriteState State, bool Latest, bool Truncated, string? Text);
+/// <param name="ReadOnly">이전 이름의 기록 위치(읽기 전용)라 쓰지 않았다 (M13 A1-8)</param>
+public sealed record MemoSaveResult(EventWriteState State, bool Latest, bool Truncated, string? Text, bool ReadOnly = false);
 
 /// <summary>
 /// 기록 화면의 메모 고치기 (M7 설계 3.5 [1-10], 구현 중 결정 4).
@@ -23,6 +24,19 @@ public sealed class RecordMemos(NotesWriter writer, Func<DateTimeOffset> now)
 {
     /// <summary>기록 작업 출입문 (M9 설계 B3).</summary>
     public RecordWorkGate? WorkGate { get; init; }
+
+    /// <summary>읽기 전용 기록 위치 (M13 설계 A1-8). 이 아래 기록에는 메모를 쓰지 않는다 (화면이 막지 못해도 서비스가 막는다).</summary>
+    public Func<IReadOnlyList<string>>? ReadOnlyRoots { get; init; }
+
+    /// <summary>실제 경로 풀기 (짧은 이름·정션 별칭도 읽기 전용으로 알아본다).</summary>
+    public Func<string, string?>? Resolve { get; init; }
+
+    /// <summary>이 기록(조각 폴더들)이 읽기 전용 위치에 있는가.</summary>
+    public bool IsReadOnly(IReadOnlyList<string> segments)
+    {
+        var roots = ReadOnlyRoots?.Invoke() ?? [];
+        return roots.Count > 0 && segments.Any(s => RecordFolderRules.UnderAny(s, roots, Resolve));
+    }
 
     private readonly object gate = new();
     /// <summary>앞 요청이 쓰기를 넣으면 끝나는 작업 (부른 순서대로 이어 붙임, 세대 발급과 같은 잠금에서).</summary>
@@ -54,6 +68,7 @@ public sealed class RecordMemos(NotesWriter writer, Func<DateTimeOffset> now)
     public async Task<MemoSaveResult> SaveAsync(string key, IReadOnlyList<string> segments, string measurementId, string mark, long markAtMs, string? memo)
     {
         var (text, truncated) = SymptomMarks.Clean(memo);
+        if (IsReadOnly(segments)) return new MemoSaveResult(EventWriteState.Lost, true, truncated, text, ReadOnly: true);
         // 기록을 옮기는 동안은 쓰지 않는다 (M9 설계 B3 출입문). 화면은 그동안 메모 칸을 읽기 전용으로 둔다 — 이것은 안전망
         using var ticket = WorkGate?.TryEnter();
         if (WorkGate is not null && ticket is null) return new MemoSaveResult(EventWriteState.Lost, true, truncated, text);

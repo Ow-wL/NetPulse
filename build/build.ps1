@@ -1,14 +1,14 @@
 ﻿<#
 .SYNOPSIS
-  NetPulse 빌드 절차 (M1 설계 4절, M10 설계 B). 복원 → 빌드 → 로직·통합 테스트 → 단일 파일 배포 → 고지·이진 검사 → manifest → 배포 묶기.
-  배포 파일(zip, exe, SHA256SUMS, release.json)을 만드는 문서화된 한 가지 절차다 (완성 정의 4).
+  ClutchLink 빌드 절차 (M1 설계 4절, M10 설계 B). 복원 → 빌드 → 로직·통합 테스트 → 단일 파일 배포 → 고지·이진 검사 → manifest → 배포 묶기.
+  배포 파일(zip, exe, 설치 파일, SHA256SUMS, release.json)을 만드는 문서화된 한 가지 절차다 (완성 정의 4, M13 설계 B5).
 
 .PARAMETER Gate
   게이트 모드. 추적 파일에 커밋되지 않은 변경이 하나라도 있거나(docs/loop 포함) .gitignore 밖의 추적되지 않은 파일이 있으면 실패한다.
   게이트 증거(evidence: true)는 이 모드로만 만든다.
 
 .OUTPUTS
-  artifacts/<SHA 앞 10자리>/ 아래에 app/(배포 exe 하나), tests/(TRX), manifest.json, release/(배포 파일 4개).
+  artifacts/<SHA 앞 10자리>/ 아래에 app/(배포 exe 하나), tests/(TRX), manifest.json, release/(배포 파일 5개).
   시작할 때 같은 SHA의 이전 산출물을 지우고, 임시 폴더에 만든 뒤 모든 단계가 성공했을 때만 옮긴다.
 #>
 param([switch] $Gate)
@@ -66,14 +66,14 @@ try {
         '-p:EnableMsixTooling=true', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-o', $app) $work
     # 배포 폴더는 exe 하나 (M10 설계 B2): App.xbf·.pri·글꼴·데모 시나리오는 모두 exe 안에 묶인다
     $appFiles = @(Get-ChildItem $app -Recurse -File | ForEach-Object Name)
-    if ($appFiles.Count -ne 1 -or $appFiles[0] -ne 'NetPulse.exe') { throw "배포 폴더는 NetPulse.exe 하나여야 합니다: $($appFiles -join ', ')" }
+    if ($appFiles.Count -ne 1 -or $appFiles[0] -ne 'ClutchLink.exe') { throw "배포 폴더는 ClutchLink.exe 하나여야 합니다: $($appFiles -join ', ')" }
     if (-not (Test-Path $bundleList)) { throw '묶음 파일 목록(bundle-inputs.tsv)이 만들어지지 않았습니다.' }
 
     # ---- 4-1. 고지·디버그 정보·이진 검사 (M10 설계 B4, 고지 수집) ----
     & (Join-Path $PSScriptRoot 'notices.ps1') -Check -BundleList $bundleList
     if ($LASTEXITCODE -ne 0) { throw '제3자 고지가 묶음 목록과 맞지 않습니다.' }
     $inputs = @(Get-Content $bundleList -Encoding UTF8 | Where-Object { $_.Trim() } | ForEach-Object { $c = $_.Split("`t"); @{ Rel = $c[0]; Full = $c[1] } })
-    Test-OwnAssembliesHaveNoDebugInfo @($inputs | Where-Object { $_.Rel -match '^NetPulse(\.(Core|Design|Platform))?\.dll$' } | ForEach-Object { $_.Full })
+    Test-OwnAssembliesHaveNoDebugInfo @($inputs | Where-Object { $_.Rel -match '^(ClutchLink|NetPulse\.(Core|Design|Platform))\.dll$' } | ForEach-Object { $_.Full })
     $banned = Get-BannedValues
     Test-BannedScanner $banned
     # 공개 전 검사의 diff 읽기·이메일 예외 자체 시험 (G4 M10 1라운드 a1)
@@ -81,7 +81,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '공개 전 검사 자체 시험 실패' }
     $scanHits = New-Object System.Collections.Generic.List[string]
     foreach ($f in $inputs) { foreach ($k in (Find-BannedInBytes ([IO.File]::ReadAllBytes($f.Full)) $banned)) { $scanHits.Add("bundle:$k") } }
-    foreach ($k in (Find-BannedInBytes ([IO.File]::ReadAllBytes((Join-Path $app 'NetPulse.exe'))) $banned)) { $scanHits.Add("exe:$k") }
+    foreach ($k in (Find-BannedInBytes ([IO.File]::ReadAllBytes((Join-Path $app 'ClutchLink.exe'))) $banned)) { $scanHits.Add("exe:$k") }
     if ($scanHits.Count -gt 0) { throw "배포 파일에 이 PC의 경로·이름이 있습니다 ($($scanHits.Count)건, 종류: $(($scanHits | Sort-Object -Unique) -join ', '))" }
 
     # ---- 5. manifest ----
@@ -108,12 +108,15 @@ try {
     $utf8 = New-Object Text.UTF8Encoding($false)
     $readme = (Get-Content (Join-Path $PSScriptRoot 'release-readme.txt') -Encoding UTF8 -Raw).Replace('{version}', $version).Replace("`r`n", "`n").Replace("`n", "`r`n")
     [IO.File]::WriteAllText((Join-Path $stage 'readme.txt'), $readme, $utf8)
+    # 오프라인 도움말 (M13 설계 F): 설명서를 한 파일로 (이미지 안에 넣음, 같은 입력이면 같은 바이트)
+    & (Join-Path $PSScriptRoot 'help.ps1') -Out (Join-Path $stage 'help.html') -Version $version
     $entries = @(
-        @{ Name = 'NetPulse.exe'; Source = (Join-Path $app 'NetPulse.exe') },
+        @{ Name = 'ClutchLink.exe'; Source = (Join-Path $app 'ClutchLink.exe') },
         @{ Name = 'LICENSE.txt'; Source = (Join-Path $root 'LICENSE') },
         @{ Name = 'TERMS.txt'; Source = (Join-Path $root 'src/NetPulse.App/Legal/TERMS.txt') },
         @{ Name = 'THIRD-PARTY-NOTICES.txt'; Source = (Join-Path $root 'src/NetPulse.App/Legal/THIRD-PARTY-NOTICES.txt') },
-        @{ Name = '읽어보기.txt'; Source = (Join-Path $stage 'readme.txt') })
+        @{ Name = '읽어보기.txt'; Source = (Join-Path $stage 'readme.txt') },
+        @{ Name = '도움말.html'; Source = (Join-Path $stage 'help.html') })
     if ((($entries | ForEach-Object { $_.Name }) -join '|') -ne ($script:ReleaseZipEntries -join '|')) { throw 'zip 항목 목록이 정해진 순서와 다릅니다.' }
     $stamp = [DateTimeOffset]::Parse((git show -s --format=%cI HEAD).Trim(), [Globalization.CultureInfo]::InvariantCulture)
     $zipPath = Join-Path $releaseDir $names.zip
@@ -121,18 +124,33 @@ try {
     $again = Join-Path $stage 'again.zip'
     New-DeterministicZip $again $entries $stamp
     if ((Get-Sha256Text $zipPath) -ne (Get-Sha256Text $again)) { throw '같은 입력으로 만든 zip 두 개가 다릅니다 (결정적 zip).' }
-    Copy-Item (Join-Path $app 'NetPulse.exe') (Join-Path $releaseDir $names.exe)
-    $sums = @($names.zip, $names.exe | ForEach-Object { "$((Get-Sha256Text (Join-Path $releaseDir $_)).ToLowerInvariant())  $_" })
+    Copy-Item (Join-Path $app 'ClutchLink.exe') (Join-Path $releaseDir $names.exe)
+    # ---- 6-1. 설치 프로그램 (M13 설계 B·B5): zip과 같은 입력(ReleaseZipEntries) + 마법사 표시용 사용 조건(UTF-8 BOM 사본, 설치되지 않음) ----
+    $setupIn = Join-Path $stage 'setup-input'
+    New-Item -ItemType Directory -Force $setupIn | Out-Null
+    foreach ($e in $entries) { Copy-Item $e.Source (Join-Path $setupIn $e.Name) }
+    $termsBytes = [IO.File]::ReadAllBytes((Join-Path $setupIn 'TERMS.txt'))
+    [IO.File]::WriteAllBytes((Join-Path $setupIn 'setup-terms.txt'), [byte[]](@(0xEF, 0xBB, 0xBF) + $termsBytes))
+    $setupInputs = @($script:ReleaseZipEntries | ForEach-Object { $p = Join-Path $setupIn $_; [ordered]@{ name = $_; size = (Get-Item $p).Length; sha256 = Get-Sha256Text $p } })
+    $installerCommand = Invoke-Step 'installer' 300 (Find-Iscc) @('/Q', "/DAppVersion=$version", "/DStage=$setupIn", "/DOutDir=$releaseDir",
+        (Join-Path $PSScriptRoot 'installer\ClutchLink.iss')) $work   # manifest는 앞 단계에서 썼으므로 명령은 release.json 설치기 기록에 남긴다
+    $setupPath = Join-Path $releaseDir $names.setup
+    if (-not (Test-Path $setupPath)) { throw "설치 파일이 만들어지지 않았습니다: $($names.setup)" }
+    foreach ($k in (Find-BannedInBytes ([IO.File]::ReadAllBytes($setupPath)) $banned)) { $scanHits.Add("setup:$k") }
+    $sums = @($names.zip, $names.exe, $names.setup | ForEach-Object { "$((Get-Sha256Text (Join-Path $releaseDir $_)).ToLowerInvariant())  $_" })
     [IO.File]::WriteAllText((Join-Path $releaseDir $names.sums), (($sums -join "`n") + "`n"), $utf8)
     foreach ($k in (Find-BannedInZip $zipPath $banned)) { $scanHits.Add("zip:$k") }
-    if ($scanHits.Count -gt 0) { throw "배포 zip에 이 PC의 경로·이름이 있습니다 ($($scanHits.Count)건)" }
+    if ($scanHits.Count -gt 0) { throw "배포 zip에 이 PC의 경로·이름이 있습니다 ($($scanHits.Count)건, 종류: $(($scanHits | Sort-Object -Unique) -join ', '))" }   # 값이 아니라 종류만 (위 실행 파일 검사와 같게)
     $info = [ordered]@{
         version        = $version
         sourceCommit   = $sha
         manifestSha256 = Get-Sha256Text (Join-Path $work 'manifest.json')
-        files          = @($names.zip, $names.exe, $names.sums | ForEach-Object { $p = Join-Path $releaseDir $_; [ordered]@{ name = $_; size = (Get-Item $p).Length; sha256 = Get-Sha256Text $p } })
+        files          = @($names.zip, $names.exe, $names.setup, $names.sums | ForEach-Object { $p = Join-Path $releaseDir $_; [ordered]@{ name = $_; size = (Get-Item $p).Length; sha256 = Get-Sha256Text $p } })
         zipEntries     = @(Get-ZipEntryHashes $zipPath)
-        exeSize        = (Get-Item (Join-Path $app 'NetPulse.exe')).Length
+        installer      = [ordered]@{ compiler = "Inno Setup $script:InnoPin"; appId = $script:InstallerAppId; sha256 = Get-Sha256Text $setupPath
+                                     script = Get-Sha256Text (Join-Path $PSScriptRoot 'installer/ClutchLink.iss'); include = Get-Sha256Text (Join-Path $PSScriptRoot 'installer/inuse.iss')
+                                     command = $installerCommand; inputs = $setupInputs }
+        exeSize        = (Get-Item (Join-Path $app 'ClutchLink.exe')).Length
         exeSizeBefore  = 244964365   # M9 배포 exe (메타패키지, M10 설계 B3 비교 기준)
         bundleFiles    = $inputs.Count
         scan           = [ordered]@{ checkedKinds = @($banned | ForEach-Object { $_.Kind } | Sort-Object -Unique); hits = 0; selfTest = 'passed' }
@@ -143,12 +161,24 @@ try {
     [IO.File]::WriteAllText((Join-Path $releaseDir $names.info), $infoText, $utf8)
     Remove-Item -Recurse -Force $stage
     $null = Test-Release $work $sha
-    Write-Host "배포 파일: release/$($names.zip), release/$($names.exe) (exe $([math]::Round($info.exeSize / 1MB, 1)) MB)"
+    Write-Host "배포 파일: release/$($names.zip), release/$($names.exe), release/$($names.setup) (exe $([math]::Round($info.exeSize / 1MB, 1)) MB)"
 
     Move-Item $work $final
     Write-Host "빌드 성공: artifacts/$short (evidence: $($manifest.evidence))"
 }
 catch {
-    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+    # 실패해도 단계 로그는 남긴다 (M13 노트북 중간 확인: 시험 시간 초과의 원인을 볼 로그가 임시 폴더와 함께 지워졌다).
+    # 증거가 아니므로 artifacts/.failed-logs-<SHA 앞 10자리>/ 에 로그 파일만 (산출물·TRX 원본 경로는 옮기지 않음)
+    if (Test-Path $work) {
+        $keep = Join-Path $artifactsRoot ".failed-logs-$short"
+        try {
+            if (Test-Path $keep) { Remove-Item -Recurse -Force $keep }
+            New-Item -ItemType Directory -Force $keep | Out-Null
+            Get-ChildItem $work -File -Filter '*.log*' | Copy-Item -Destination $keep
+            Get-ChildItem (Join-Path $work 'tests') -Recurse -File -Filter '*.trx' -ErrorAction SilentlyContinue | Copy-Item -Destination $keep
+            Write-Host "실패한 빌드의 단계 로그: artifacts/.failed-logs-$short"
+        } catch { Write-Warning "단계 로그를 남기지 못했습니다: $($_.Exception.Message)" }
+        Remove-Item -Recurse -Force $work
+    }
     throw
 }

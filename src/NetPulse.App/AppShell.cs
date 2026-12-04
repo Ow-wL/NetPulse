@@ -40,6 +40,25 @@ public sealed partial class AppShell : Window
     private readonly ScreenHost screens;
     private readonly ToastHost toasts;
     private readonly DialogHost dialog;
+    private readonly Button helpButton;
+    private ScreenContext? screenContext;   // 진단 값에서 초기 가이드 상태를 읽는다 (M13 설계 E)
+    private Update.UpdateService? updates;   // M13 설계 U4
+    private string? helpLast;   // 도움말 단추의 마지막 결과 (file, dry-run, fallback-missing, fallback-failed) — 진단 값
+
+    /// <summary>
+    /// 도움말 (M13 설계 F): 실행 파일 옆 도움말.html을 기본 브라우저로. 없거나 열지 못하면 앱 안 짧은 안내와 설명서 주소.
+    /// 시험(--help-dry-run)은 브라우저를 띄우지 않는다. 앱 기록에는 결과만 (경로 없음).
+    /// </summary>
+    private void OpenHelp()
+    {
+        var file = options.HelpMissing ? null : HelpLauncher.HelpFile();
+        bool opened = file is not null && (options.HelpDryRun || HelpLauncher.Open(file));
+        helpLast = opened ? (options.HelpDryRun ? "dry-run" : "file") : file is null ? "fallback-missing" : "fallback-failed";
+        log.Write("help", new { result = helpLast });
+        if (opened) toasts.Show(ToastKind.Info, "도움말을 열었습니다", "기본 브라우저에서 열립니다 (인터넷 없이 볼 수 있음).");
+        else dialog.OpenContent(helpButton, "도움말", HelpLauncher.FallbackContent(ui, fileMissing: file is null), "닫기", Size.GuideWidth, 420);
+        QueueDiag();
+    }
     private readonly TextBlock diag;
     private readonly Button layoutProbe;
     private readonly Button? holdRelease;
@@ -68,23 +87,26 @@ public sealed partial class AppShell : Window
         this.recent = recent;
         this.beforeClose = beforeClose;
         this.memos = memos;
-        Title = "NetPulse";
+        Title = NetPulse.Core.Product.Name;
         AppWindow.ResizeClient(new SizeInt32(Size.WindowWidth, Size.WindowHeight));
         Settings = settings;
         Resident = services;
         ui = new Ui(this, options, log, settings.Current.Look, App.PersistLook(settings, log));
 
-        root = new GroupPanel("app.root", "NetPulse") { Background = ui.Brushes.Bg };
-        rail = new NavRail(ui, "app.nav", "NetPulse");
+        root = new GroupPanel("app.root", NetPulse.Core.Product.Name) { Background = ui.Brushes.Bg };
+        rail = new NavRail(ui, "app.nav", NetPulse.Core.Product.Name);
         rail.Add("home", "홈", Icons.Home);
         rail.Add("measure", "측정", Icons.Pulse);
         rail.Add("diagnose", "진단", Icons.Diagnose);
         rail.Add("records", "기록", Icons.Menu);
         rail.Add("report", "리포트", Icons.Report);
         rail.AddBottom("settings", "설정", Icons.Settings);
+        helpButton = rail.AddAction("help", "도움말", Icons.Question, OpenHelp);   // M13 설계 F: 설정 아래
         statusDot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = Size.MarkerDot, Height = Size.MarkerDot, Fill = ui.Brushes.Muted, VerticalAlignment = VerticalAlignment.Center };
         statusTop = Fonts.Text("", Typography.Caption, ui.Brushes.Muted);
         statusBottom = Fonts.Text("", Typography.Label, ui.Brushes.Ink);
+        // 좁은 왼쪽 막대에서 긴 상태("연결이 끊긴 상태가 이어지는 중")가 끝이 잘렸다 (M13 넘침 검사): 두 글 모두 줄을 바꾼다
+        statusTop.TextWrapping = statusBottom.TextWrapping = TextWrapping.Wrap;
         var pillRow = new Grid { ColumnSpacing = Space.S3 };
         pillRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pillRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -115,13 +137,15 @@ public sealed partial class AppShell : Window
             holdRelease.Click += (_, _) => TestHolds.ReleaseAll();
         }
 
+        updates = Update.UpdateService.Create(ui, options, host, settings, log, toasts, dialog, DispatcherQueue, () => closing, BeginClose, QueueDiag);
         var context = new ScreenContext
         {
             Ui = ui, Host = host, Recent = recent, Toasts = toasts, Dialog = dialog, Options = options, Log = log,
             Diagnosis = diagnosis, Navigate = Navigate, QueueDiag = QueueDiag, SetRevealOrigin = SetRevealOrigin, IsClosing = () => closing,
-            Memos = memos, OpenRecord = OpenRecord, OpenReport = OpenReport, WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this),
-            Settings = settings, Resident = services, TrayAvailable = () => TrayAvailable,
+            Memos = memos, OpenRecord = OpenRecord, OpenReport = OpenReport, OpenCompare = OpenCompare, WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this),
+            Settings = settings, Resident = services, TrayAvailable = () => TrayAvailable, Updates = updates,
         };
+        screenContext = context;
         screens.Register("home", () => new HomeScreen(context));
         screens.Register("measure", () => new MeasureScreen(context));
         screens.Register("firstrun", () => new FirstRunScreen(context));
@@ -172,6 +196,7 @@ public sealed partial class AppShell : Window
             _ = recent.RefreshAsync(host.RunningId);
             _ = Task.Run(diagnosis.LoadRecent);
             StartScreen();
+            updates.Start();   // 첫 자동 확인은 30초 뒤, 동의했을 때만 (M13 설계 U4)
             // 시험 --test-finish-before-layout: 측정 화면은 미리 배치하지 않는다 (끝난 스냅숏을 배치 전에 받게, M12 설계 A)
             var prepare = options.TestFinishBeforeLayout ? new[] { "home", "diagnose", "records", "report" } : new[] { "home", "measure", "diagnose", "records", "report" };
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => { if (!closing) foreach (var id in prepare) screens.Prepare(id); });   // 진단도 미리 (M6 bench diag-enter 40 ms대), 기록도 (M7 bench records-enter 50 ms대), 리포트도 (M8 bench report-enter 64 ms 한 번)
@@ -205,6 +230,13 @@ public sealed partial class AppShell : Window
     {
         Navigate("records", null);
         if (screens.Get("records") is RecordsScreen r) r.Show(key);
+    }
+
+    /// <summary>기록 화면에서 두 기록을 비교한다 (M13 설계 C2).</summary>
+    private void OpenCompare(string a, string b)
+    {
+        Navigate("records", null);
+        if (screens.Get("records") is RecordsScreen r) r.ShowCompare(a, b);
     }
 
     /// <summary>리포트 화면에서 그 기록을 고른다 (M8 설계 4.1).</summary>
@@ -363,11 +395,11 @@ public sealed partial class AppShell : Window
             HostState.Measuring => ("측정 중", TimelineModel.Seconds(s.ElapsedMs) + " 경과", ui.Brushes.Ok),
             HostState.Stopping => ("측정 중", "멈추는 중", ui.Brushes.Warn),
             HostState.Starting => ("측정", "시작하는 중", ui.Brushes.Warn),
-            HostState.NoProfile => ("측정 구성 없음", "첫 실행 안내를 여세요", ui.Brushes.Muted),
+            HostState.NoProfile => ("측정 설정 없음", "첫 실행 안내를 여세요", ui.Brushes.Muted),
             _ => ("측정하지 않음", s.Finished is not null ? "방금 측정을 마침" : "측정을 시작하세요", ui.Brushes.Muted),
         };
-        statusTop.Text = top;
-        statusBottom.Text = bottom;
+        statusTop.Text = Fonts.KeepAll(top);   // 단어 안에서 줄이 끊기지 않게 (화면 읽기는 알약 이름이 원래 문장)
+        statusBottom.Text = Fonts.KeepAll(bottom);
         statusDot.Fill = dot;
         AutomationProperties.SetName(statusPill, $"{top}, {bottom}");
     }
@@ -403,6 +435,8 @@ public sealed partial class AppShell : Window
             instance?.MarkClosing();   // 두 번째 실행의 요청에는 closing으로 답한다 (A5)
             host.BlockStarts();
             runTimer?.Stop();
+            updates?.Dispose();   // 업데이트 확인·받기를 멈춘다 (M13 설계 U4)
+            var updatesDrain = updates?.DrainAsync(Waits.CloseWrites) ?? Task.CompletedTask;   // 취소된 받기가 시도 폴더를 지우고 끝나기를 (G4 M13 2라운드 중요 3)
             // 기록을 옮기는 중이면 멈춤을 보낸다: 지금 기록 하나를 끝내거나 되돌리고 멈춘다 (M9 설계 A1 표). 아래에서 독점이 풀리기를 기다린다
             if (screens.Prepared("settings") is SettingsScreen settingsScreen) settingsScreen.StopMove();
             // 종료를 시작하면 화면의 프레임 구독·쌓인 프레임 작업부터 끊는다 (M7 이월 4, M9 설계 C2)
@@ -417,6 +451,7 @@ public sealed partial class AppShell : Window
             log.Write("closeCleanup", new { snapshotLayers = ui.Theme.SnapshotLayersInTree, inTransition = ui.Theme.InTransition, rendering = ui.Theme.RenderingSubscribed });
             AppWindow.Hide();
             await diagnosisStop;   // 진단을 먼저 멈춘다: 억제 → 취소 → 최대 3초 (M6 설계 3.4)
+            await updatesDrain;
             // 옮기기가 멈추고 되돌림·정리·독점 놓기까지 끝날 때를 기다린다 (기록 하나 복사 중이면 그 파일 사이에서 멈춘다).
             // 출입문 상태를 엿보는 대신 작업 자체에 합류한다 (G4 M9 1라운드 b1). 한도를 넘으면 기록하고 계속한다
             // 한도를 넘어도 끝까지 기다린다 (G4 M9 2라운드 b1): 옮기기가 독점을 놓기 전에는 초안 메모가 저장되지 않고, 끊으면 정리도 남는다.
@@ -461,6 +496,9 @@ public sealed partial class AppShell : Window
             closeAllowed = true;
             CloseStep(() => log.Write("closeStep", new { step = "detach", thread = Environment.CurrentManagedThreadId }));
             CloseStep(toasts.StopAll);
+            CloseStep(ScreenParts.CancelPendingFocus);   // 초점 복원 2초 타이머 (G4 M13 8라운드)
+            CloseStep(() => (screens.Prepared("firstrun") as FirstRunScreen)?.StopForClose());   // 탐지 느림 타이머·탐지 (트레이에 숨긴 채 닫아도, G4 M13 9라운드)
+            CloseStep(selfTestTimer.Stop);
             CloseStep(() => tray?.Dispose());
             CloseStep(ui.Detach);
             CloseStep(() => log.Write("closeStep", new { step = "close", thread = Environment.CurrentManagedThreadId }));

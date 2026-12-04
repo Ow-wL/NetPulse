@@ -38,7 +38,7 @@ try {
         if (Test-Path $mine) {
             $local = Get-Content $mine -Encoding UTF8 -Raw | ConvertFrom-Json
             $result.sameAsRepoBuild = [ordered]@{
-                exe = (($local.files | Where-Object { $_.name -like '*.exe' }).sha256 -eq ($info.files | Where-Object { $_.name -like '*.exe' }).sha256)
+                exe = (($local.files | Where-Object { $_.name -like '*-win-x64.exe' }).sha256 -eq ($info.files | Where-Object { $_.name -like '*-win-x64.exe' }).sha256)
                 zip = (($local.files | Where-Object { $_.name -like '*.zip' }).sha256 -eq ($info.files | Where-Object { $_.name -like '*.zip' }).sha256)
             }
         }

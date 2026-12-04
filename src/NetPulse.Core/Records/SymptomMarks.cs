@@ -4,14 +4,14 @@ using System.Text.Json.Nodes;
 
 namespace NetPulse.Core.Records;
 
-/// <summary>증상 표시 하나 (M5 설계 3.1). 메모는 이벤트 → 노트 순서로 적용한 마지막 값이다.</summary>
+/// <summary>렉 순간 표시 하나 (M5 설계 3.1). 메모는 이벤트 → 노트 순서로 적용한 마지막 값이다.</summary>
 /// <param name="Round">누른 순간까지 시작한 마지막 회차 (아직 회차가 없으면 null)</param>
 /// <param name="AtMs">누른 순간의 측정 경과 ms</param>
 /// <param name="EditedAt">메모를 마지막으로 고친 벽시계 (표시와 함께 쓴 메모만 있으면 null)</param>
 public sealed record SymptomMark(string Mark, long? Round, long AtMs, DateTimeOffset Wall, string? Memo, DateTimeOffset? EditedAt, bool Truncated);
 
 /// <summary>
-/// 증상 표시·메모 (M5 설계 3.1). 기록은 줄 추가만 하므로 메모를 고치면 <c>symptomMemo</c> 줄을 더한다.
+/// 렉 순간 표시·메모 (M5 설계 3.1). 기록은 줄 추가만 하므로 메모를 고치면 <c>symptomMemo</c> 줄을 더한다.
 /// 측정이 끝난 뒤에는 같은 줄 형식을 기록 폴더의 <c>notes.jsonl</c>에 쓴다 (<see cref="RecordNotes"/>).
 /// </summary>
 public static class SymptomMarks

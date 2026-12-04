@@ -11,7 +11,7 @@ namespace NetPulse.Design.Settings;
 public static class TermsConsent
 {
     /// <summary>지금 사용 조건의 판. 조건 글이 바뀌면 올린다 (다시 묻는다).</summary>
-    public const string CurrentTerms = "terms-1";
+    public const string CurrentTerms = "terms-2";   // M13: 이름 ClutchLink·설치 파일 (설계 A1-10, 다시 묻는다)
     public const string FileName = "terms.json";
 
     public static string PathIn(string userData) => System.IO.Path.Combine(userData, FileName);
@@ -24,7 +24,9 @@ public static class TermsConsent
             var path = PathIn(userData);
             if (!File.Exists(path)) return false;
             var node = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
-            return node?["terms"] is JsonValue v && v.TryGetValue(out string? terms) && terms == CurrentTerms;
+            // 판 ID와 동의 시각이 모두 있어야 인정한다 (G4 없이 설계 r2-5: 시각이 빠진 레코드는 동의로 보지 않음)
+            return node?["terms"] is JsonValue v && v.TryGetValue(out string? terms) && terms == CurrentTerms
+                && node["acceptedAt"] is JsonValue a && a.TryGetValue(out string? at) && DateTimeOffset.TryParse(at, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out _);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
         {

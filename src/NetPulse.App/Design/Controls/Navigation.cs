@@ -27,7 +27,9 @@ public sealed class NavRail : GroupPanel
         items.XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
         items.TabFocusNavigation = KeyboardNavigationMode.Once;
         bottom.TabFocusNavigation = KeyboardNavigationMode.Once;
-        var column = new Grid { RowSpacing = Space.S5 };
+        // 줄 간격은 줄마다 따로 (M13 노트북 확인: '아주 크게'+150%에서 빈 칸 줄 양옆에도 S5가 들어가 아래 측정 상태가 잘렸다).
+        // 빈 칸(별) 줄 양옆에는 간격을 두지 않는다: 보통 크기에서는 빈 칸이 그 간격을 대신한다
+        var column = new Grid();
         column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         column.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -40,10 +42,13 @@ public sealed class NavRail : GroupPanel
         brandRow.Children.Add(name);
         column.Children.Add(brandRow);
         Grid.SetRow(items, 1);
+        items.Margin = new Thickness(0, Space.S5, 0, 0);
         column.Children.Add(items);
         Grid.SetRow(bottom, 3);
+        bottom.Margin = new Thickness(0, Space.S3, 0, 0);
         column.Children.Add(bottom);
         Grid.SetRow(footer, 4);
+        footer.Margin = new Thickness(0, Space.S3, 0, 0);
         column.Children.Add(footer);
         Width = Size.NavRailWidth;
         Children.Add(ui.Glass.Surface(GlassLevel.Control, column, Radius.Outer, new Thickness(Space.S3, Space.S5, Space.S3, Space.S5)));
@@ -60,6 +65,58 @@ public sealed class NavRail : GroupPanel
     public void AddBottom(string id, string label, string icon) => Add(id, label, icon, bottom);
 
     public void Add(string id, string label, string icon) => Add(id, label, icon, items);
+
+    /// <summary>
+    /// 아래쪽 동작 항목 (M13 설계 F: 도움말). 화면을 고르지 않고 누르면 <paramref name="invoke"/>. 모양·초점 순서는 다른 항목과 같다.
+    /// </summary>
+    public Button AddAction(string id, string label, string icon, Action invoke)
+    {
+        var text = Fonts.Text(label, Typography.Label, ui.Brushes.Muted);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var iconEl = Icons.Make(icon, ui.Brushes.Muted, Size.IconM);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S3 };
+        row.Children.Add(iconEl);
+        row.Children.Add(text);
+        var bg = new Border { CornerRadius = new CornerRadius(Radius.Inner), Padding = new Thickness(Space.S3, Space.S3 - Space.S0, Space.S3, Space.S3 - Space.S0), Background = ui.Brushes.Transparent, Child = row };
+        var button = new Button
+        {
+            Template = Templates.Plain("Button"),
+            MinWidth = 0,
+            Content = bg,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            UseSystemFocusVisuals = true,
+            FocusVisualPrimaryBrush = ui.Brushes.FocusOuter,
+            FocusVisualSecondaryBrush = ui.Brushes.FocusInner,
+            FocusVisualPrimaryThickness = new Thickness(Size.FocusOuter),
+            FocusVisualSecondaryThickness = new Thickness(Size.FocusInner),
+        };
+        AutomationProperties.SetAutomationId(button, "nav." + id);
+        AutomationProperties.SetName(button, label);
+        void Refresh()
+        {
+            bool hover = button.IsPointerOver;
+            bg.Background = hover ? ui.Brushes.Faint : ui.Brushes.Transparent;
+            text.Foreground = hover ? ui.Brushes.Ink : ui.Brushes.Muted;   // 옅은 바탕 위에는 본문색 (대비)
+            if (iconEl is Viewbox { Child: Canvas { Children: [Microsoft.UI.Xaml.Shapes.Path p] } }) p.Stroke = hover ? ui.Brushes.Ink : ui.Brushes.Muted;
+        }
+        button.Click += (_, _) => invoke();
+        button.RegisterPropertyChangedCallback(ButtonBase.IsPointerOverProperty, (_, _) => Refresh());
+        button.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key is not (Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Up)) return;
+            int i = actions.IndexOf(button) + (e.Key == Windows.System.VirtualKey.Down ? 1 : -1);
+            Control? next = i < 0 ? order.LastOrDefault() : i < actions.Count ? actions[i] : null;
+            next?.Focus(FocusState.Keyboard);
+            e.Handled = true;
+        };
+        actions.Add(button);
+        bottom.Children.Add(button);
+        Refresh();
+        return button;
+    }
+
+    private readonly List<Button> actions = [];
 
     private void Add(string id, string label, string icon, StackPanel target)
     {
@@ -106,6 +163,7 @@ public sealed class NavRail : GroupPanel
             if (e.Key is not (Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Up)) return;
             int i = order.IndexOf(button) + (e.Key == Windows.System.VirtualKey.Down ? 1 : -1);
             if (i >= 0 && i < order.Count) order[i].Focus(FocusState.Keyboard);
+            else if (i == order.Count && actions.Count > 0) actions[0].Focus(FocusState.Keyboard);   // 맨 아래 선택 항목 다음은 동작 항목 (도움말)
             e.Handled = true;
         };
         byId[id] = button;
@@ -147,7 +205,8 @@ public sealed class SettingToggle : ToggleButton
         var row = new Grid { ColumnSpacing = Space.S4, Padding = new Thickness(0, Space.S2, 0, Space.S2) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = Fonts.Text(label, Typography.Body, ui.Brushes.Ink);
+        // 이름은 남은 폭에서 줄을 바꾼다 (한 줄이면 '아주 크게'·150%에서 리포트 메모 스위치 이름의 끝이 잘렸다, M13 최종 게이트 시각 검토)
+        var text = Fonts.Wrapped(label, Typography.Body, ui.Brushes.Ink);
         text.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(text);
         Grid.SetColumn(track, 1);
@@ -196,10 +255,12 @@ public sealed class SegmentedChoice : GroupPanel
     public SegmentedChoice(Ui ui, string automationId, string label, IReadOnlyList<(string Value, string Label)> options, string initial)
         : base(automationId, label)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S1, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled, TabFocusNavigation = KeyboardNavigationMode.Once };
+        // 폭이 넉넉하면 가로 한 줄 (StackPanel과 같음), 모자라면 선택지를 다음 줄로 넘긴다 (G4 M13 14라운드: 좁은 창의 기록 화면 탭)
+        var row = new ActionRow { Spacing = Space.S1, LineSpacing = Space.S1, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled, TabFocusNavigation = KeyboardNavigationMode.Once };
         foreach (var (value, text) in options)
         {
             var t = Fonts.Text(text, Typography.Label, ui.Brushes.Muted);
+            t.TextWrapping = TextWrapping.Wrap;   // 선택지 하나가 줄보다 넓으면 그 안에서 줄을 바꾼다 (G4 M13 15라운드). 폭 제약이 없으면 한 줄 그대로
             var bg = Pill.Apply(new Border { Padding = new Thickness(Space.S4, Space.S2 - Space.S0, Space.S4, Space.S2 - Space.S0), Background = ui.Brushes.Transparent, Child = t });
             var b = new RadioButton
             {

@@ -186,7 +186,7 @@ public static class ReportBuilder
                 ? new ReportParagraph(ReportTexts.MaskedNote, ParagraphKind.Note)
                 : new ReportParagraph(ReportTexts.UnmaskedNote, ParagraphKind.Warning));
             if (options.Memos && marks.Any(m => m.Memo is not null))
-                blocks.Add(new ReportParagraph("증상 메모가 적은 그대로 들어 있습니다.", ParagraphKind.Note));
+                blocks.Add(new ReportParagraph("렉 순간 메모가 적은 그대로 들어 있습니다.", ParagraphKind.Note));
             return blocks;
         }
 
@@ -427,27 +427,27 @@ public static class ReportBuilder
                     linkRuns.Add(ReportRun.Gen(")"));
                     blocks.Add(new ReportParagraph(linkRuns));
                 }
-                blocks.Add(new ReportParagraph($"끊김 동안과 앞뒤 3초의 증상 표시: {(d.Marks.Count == 0 ? "없음" : $"{d.Marks.Count}개")}"));
+                blocks.Add(new ReportParagraph($"끊김 동안과 앞뒤 3초의 렉 순간 표시: {(d.Marks.Count == 0 ? "없음" : $"{d.Marks.Count}개")}"));
                 if (d.EvidenceDamaged) blocks.Add(new ReportParagraph("근거 기록 일부를 읽지 못해 빠진 근거가 있을 수 있습니다.", ParagraphKind.Warning));
             }
             return blocks;
         }
 
-        // ---------------- 6 증상 표시와 메모 ----------------
+        // ---------------- 6 렉 순간 표시와 메모 ----------------
 
         private IReadOnlyList<ReportBlock> Marks()
         {
-            if (marks.Count == 0) return [new ReportParagraph("증상 표시가 없습니다.")];
+            if (marks.Count == 0) return [new ReportParagraph("렉 순간 표시가 없습니다.")];
             var blocks = new List<ReportBlock>();
             var ordered = marks.OrderBy(m => m.AtMs).ToArray();
             if (options.Memos)
-                blocks.Add(new ReportTable("증상 표시와 메모", Cols("표시 시각", "메모"), ordered.Select(m => new ReportRow([
+                blocks.Add(new ReportTable("렉 순간 표시와 메모", Cols("표시 시각", "메모"), ordered.Select(m => new ReportRow([
                     new(ReportRun.Gen(Clock(m.Wall)), "mark.time"),
                     new(m.Memo is null ? ReportRun.Gen("메모 없음") : ReportRun.Memo(m.Memo), "mark.memo"),
                 ])).ToArray()));
             else
             {
-                blocks.Add(new ReportTable("증상 표시", Cols("표시 시각"), ordered.Select(m => new ReportRow([new(ReportRun.Gen(Clock(m.Wall)), "mark.time")])).ToArray()));
+                blocks.Add(new ReportTable("렉 순간 표시", Cols("표시 시각"), ordered.Select(m => new ReportRow([new(ReportRun.Gen(Clock(m.Wall)), "mark.time")])).ToArray()));
                 blocks.Add(new ReportParagraph(options.Masked ? ReportTexts.MaskedNoMemos : "메모는 넣지 않았습니다 (리포트 옵션).", ParagraphKind.Note));
             }
             return blocks;
@@ -512,11 +512,11 @@ public static class ReportBuilder
                 new("예상 연결", ReportRun.Gen(ReportTexts.Expected(header.Expected)), "condition.expected"),
                 new("계획한 길이", ReportRun.Gen(TimelineModel.Seconds(header.PlannedMs)), "condition.planned"),
                 new("기록 상태", ReportRun.Gen(damage.Count == 0 ? "손상 없음" : $"기록 문제 {damage.Count}건"), "condition.damage"),
-                new("측정한 앱", ReportRun.Gen("NetPulse " + SafeVersion(header.AppVersion)), "condition.appVersion"),
+                new("측정한 앱", ReportRun.Gen(Product.Name + " " + SafeVersion(header.AppVersion)), "condition.appVersion"),
                 new("분석기 버전", ReportRun.Gen(a.AnalyzerVersion.ToString(CultureInfo.InvariantCulture)), "condition.analyzer"),
-                new("리포트를 만든 앱", ReportRun.Gen("NetPulse " + input.AppVersion), "condition.reportApp"),
+                new("리포트를 만든 앱", ReportRun.Gen(Product.Name + " " + input.AppVersion), "condition.reportApp"),
                 new("만든 시각", ReportRun.Gen(ReportTexts.DateTime(input.CreatedAt, header.UtcOffsetMinutes)), "condition.created"),
-                new("가리기", ReportRun.Gen(options.Masked ? "켬 (통신사에 보낼 때)" : "끔 (내가 볼 때)"), "condition.masking"),
+                new("가리기", ReportRun.Gen(options.Masked ? "켬 (다른 사람에게 보낼 때: 통신사·게임 고객지원 등)" : "끔 (내가 볼 때)"), "condition.masking"),
             ]));
             foreach (var n in damage) blocks.Add(new ReportParagraph(n, ParagraphKind.Warning));
             return blocks;

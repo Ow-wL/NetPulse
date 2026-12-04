@@ -68,7 +68,7 @@ public sealed class RecordsScreen : Screen
     // ---------------- bench·시험 고리 ----------------
 
     /// <summary>상세가 열려 그려짐.</summary>
-    public bool DetailReady => mode == Mode.Detail && detail is not null && detailComplete;
+    public bool DetailReady => mode == Mode.Detail && detail is not null && detailComplete && !timelineQueued && Volatile.Read(ref timelineInFlight) == 0;
     /// <summary>비교 표가 그려짐.</summary>
     public bool CompareReady => mode == Mode.Compare && comparison is not null;
     /// <summary>상세 타임라인 조작 (bench).</summary>
@@ -230,14 +230,28 @@ public sealed class RecordsScreen : Screen
         lastDetailOpen = (req, opening.IsCompleted);   // 캐시에서 바로 왔는가 (시험이 캐시를 안 탔음을 확인, M10 D3)
         var opened = await opening;
         // 타임라인의 창과 무관한 부분은 UI 밖에서 미리 구한다 (12시간 기록에서 UI 프레임을 막지 않게)
-        (TimelineData Timeline, RecordDetailView View)? prepared = opened?.Record.Header is null ? null : await Task.Run(() => (Timeline: TimelineData.Build(opened).Warm(), View: RecordView.Detail(opened.Record, opened.Analysis, opened.Lifecycle)));
+        // 요약과 다음 확인(ResultGuide)도 여기서 (M13 노트북 bench: UI 스레드에서 42~58 ms로 상세 첫 프레임의 대부분이었다).
+        // 실패하면 비워 두고 그릴 때 예전처럼 구한다 (ReferenceEquals 폴백, 메모 저장 뒤 다시 열기도 그 길)
+        (TimelineData Timeline, RecordDetailView View, ResultGuideView? Guide, bool GuideOk)? prepared = opened?.Record.Header is null ? null : await Task.Run(() =>
+        {
+            var td = TimelineData.Build(opened).Warm();
+            var view = RecordView.Detail(opened.Record, opened.Analysis, opened.Lifecycle);
+            ResultGuideView? g = null;
+            bool ok = true;
+            try { g = ResultGuide.For(opened.Record, opened.Analysis); } catch (Exception) { ok = false; }
+            return (td, view, g, ok);
+        });
         await TestHolds.RecordsApplyAsync();   // 시험 전용 멈춤 (M10 D3): 읽기를 마치고 작업 표를 놓은 뒤, 화면 반영 직전
         detailArrived++;                       // 열기 완료가 화면 반영 단계에 왔다 (옛 완료 도착 증거)
         DispatcherQueue.TryEnqueue(() =>
         {
             if (Context.IsClosing() || req != requestGen || detailKey != key || mode != Mode.Detail) { detailDiscarded++; return; }   // 옛 요청의 완료는 버린다 (시험이 버려졌음을 확인, G4 M10 1라운드 b3)
             detail = opened;
-            if (prepared is { } p) { timelineData = p.Timeline; detailView = (opened!, p.View); }
+            if (prepared is { } p)
+            {
+                timelineData = p.Timeline; detailView = (opened!, p.View);
+                if (p.GuideOk) { guideFor = opened; guide = p.Guide; }
+            }
             loadError = opened is null ? "기록을 읽지 못했습니다." : null;
             view.ShowAll(EndMs(opened));
             Rerender();
@@ -342,6 +356,14 @@ public sealed class RecordsScreen : Screen
         Rerender();
     }
 
+    /// <summary>바깥에서 두 기록 비교를 연다 (M13 설계 C2: 다시 잰 뒤 이전 측정과 나란히).</summary>
+    public void ShowCompare(string a, string b)
+    {
+        picking = false;
+        picked.Clear();
+        _ = CompareAsync(a, b);
+    }
+
     private async Task CompareAsync(string a, string b)
     {
         int req = ++requestGen;
@@ -362,6 +384,8 @@ public sealed class RecordsScreen : Screen
     }
 
     private int renders, detailArrived, detailDiscarded, rendersAtSuspend = -1;
+    private OpenedRecord? guideFor;
+    private ResultGuideView? guide;
     private (int Req, bool Cached) lastDetailOpen = (-1, false);
 
     private void Rerender()
@@ -445,6 +469,7 @@ public sealed class RecordsScreen : Screen
         AutomationProperties.SetItemStatus(compareButton, picking ? "picking" : "off");
         content.Children.Clear();
         renderGen++;
+        timelineQueued = false;   // 옛 세대의 타임라인 예약은 버려질 수 있다: 새 패널의 예약이 막히지 않게 (G4 M13 1라운드 중요 4)
         detailComplete = false;
         bool modeChanged = renderedMode is { } rm && rm != mode;
         renderedMode = mode;
@@ -556,9 +581,8 @@ public sealed class RecordsScreen : Screen
         // 첫 줄은 줄을 바꾼다: 150%에서 오른쪽 칩이 넓으면 말줄임표 없이 잘렸다 (M11 C3). 말줄임표는 배치 검사의 글자 잘림에 걸려 쓰지 않는다 (GlassButton.AlignStart와 같음)
         texts.Children.Add(Fonts.Wrapped(string.Join(" · ", title), Typography.Label, Ui.Brushes.Ink));
         string sentence = s.Analyzing ? "분석 중" : s.Sentence ?? s.Error ?? (e.Lifecycle == RecordLifecycle.Running ? "측정 중" : "");
-        var sentenceText = Fonts.Text(sentence, Typography.Body, Ui.Brushes.Ink);
-        sentenceText.TextTrimming = TextTrimming.CharacterEllipsis;
-        texts.Children.Add(sentenceText);
+        // 문장도 줄을 바꾼다 (M13 노트북 확인: 본문 글자가 커져 150%에서 한 줄 문장이 줄임표로 잘렸다)
+        texts.Children.Add(Fonts.Wrapped(sentence, Typography.Body, Ui.Brushes.Ink));
         var sub = new List<string>();
         if (s.Outages is int o) sub.Add(o == 0 ? "끊김 관측 안 됨" : $"끊김 {o}번");
         if (s.LongestMinMs is long l) sub.Add($"최장 {TimelineModel.AtLeast(l)} 이상");
@@ -669,6 +693,16 @@ public sealed class RecordsScreen : Screen
         var conclusionCard = new GroupPanel("records.detail.conclusion", "결론");
         conclusionCard.Children.Add(Ui.Glass.Surface(GlassLevel.Content, conclusion, Radius.Outer, new Thickness(Space.S6)));
         content.Children.Add(conclusionCard);
+        // 요약과 다음 확인 (M13 설계 C2): 관측 문장·큰 숫자·렉 순간·다음 확인. 기록마다 한 번 계산
+        if (!ReferenceEquals(guideFor, detail)) { guideFor = detail; RenderProfile.Time("records.detail.guidecalc", () => guide = ResultGuide.For(r, a)); }
+        if (guide is { } gv)
+        {
+            string key = detail.Key;
+            var (guideCard, guideBody) = ScreenParts.Card(Ui, "records.detail.guide", "요약과 다음에 해 볼 것");
+            guideBody.Set(ResultParts.Guide(Ui, "records.guide", gv,
+                new ResultParts.Actions(Isp: () => Context.OpenReport(key)), Context.Options.HideMeasuredText), "normal");
+            content.Children.Add(guideCard);
+        }
         foreach (var (d, i) in v.Damage.Select((d, i) => (d, i)))
             content.Children.Add(new Banner(Ui, $"records.detail.damage.{i}", BannerKind.Warn, d));
 
@@ -737,8 +771,12 @@ public sealed class RecordsScreen : Screen
             Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RunOnePerFrame;
             frameHooked = false;
             perFrame.Clear();
+            timelineQueued = false;   // 버린 조각에 타임라인 예약이 있었으면 함께 푼다 (G4 M13 2라운드 사소)
             return;
         }
+        // 앞서 넘긴 조각이 아직 돌지 않았으면 이번 프레임은 넘기지 않는다: 낮은 우선순위 조각은 프레임이 이어지는 동안 밀렸다가
+        // 둘이 연달아 돌아 한 간격에 겹쳤다 (M13 노트북 bench: 타임라인 35~58 ms + 아래 카드 17~26 ms가 3회 모두 한 간격, 68~109 ms)
+        if (inFlight > 0) return;
         var next = perFrame.Dequeue();
         int gen = renderGen;
         // 큐에 넘긴 조각도 실행이 끝날 때까지 예약된 그리기로 센다 (M12 G1-B). 세대가 달라 건너뛰어도 실행된 것으로 뺀다
@@ -748,24 +786,32 @@ public sealed class RecordsScreen : Screen
             inFlight--;
             Context.QueueDiag();   // 낮은 우선순위라 이 조각(과 조각이 새로 예약한 것) 뒤에 진단을 쓴다
             if (!Context.IsClosing() && !Suspended && gen == renderGen) next();
-        })) inFlight--;
+            else if (ReferenceEquals(next, timelineAction)) timelineQueued = false;
+        }))
+        {
+            inFlight--;
+            if (ReferenceEquals(next, timelineAction)) timelineQueued = false;   // 큐가 거절한 타임라인 예약도 푼다 (G4 M13 2라운드 사소)
+        }
     }
 
     private int inFlight;
 
     /// <summary>"그리기 끝남" (M12 설계 G1-B): 프레임 목록에 남은 조각 + 낮은 우선순위 큐에 넘겨 아직 돌지 않은 조각.</summary>
-    public override int PendingDraws => perFrame.Count + inFlight;
+    public override int PendingDraws => perFrame.Count + inFlight + Volatile.Read(ref timelineInFlight);
 
     /// <summary>화면 안의 다시 그리기 세대 (실제로 그릴 때와 숨길 때 오른다).</summary>
     public override int SceneGeneration => renderGen;
 
     public override TimelinePanel? SettleTimeline => timeline;
 
+    private Action? timelineAction;
+
     private void QueueTimeline()
     {
-        if (timelineQueued) return;
+        if (timelineQueued || Suspended) return;   // 숨긴 동안은 OnePerFrame이 받지 않는다 (예약만 남지 않게)
         timelineQueued = true;
-        OnePerFrame(() => { timelineQueued = false; DrawTimeline(); });
+        timelineAction = () => { timelineQueued = false; RenderProfile.Time("records.timeline", () => DrawTimelineNow(background: true)); };
+        OnePerFrame(timelineAction);
     }
 
     private void RenderDetailRest(OpenedRecord opened, RecordDetailView v, LibraryItem? item, Func<long, string> label)
@@ -788,7 +834,7 @@ public sealed class RecordsScreen : Screen
             group.Children.Add(box);
             stats.Children.Add(group);
         }
-        var (statsCard, statsBody) = ScreenParts.Card(Ui, "records.detail.stats", "통계");
+        var (statsCard, statsBody) = ScreenParts.Card(Ui, "records.detail.stats", "자세한 통계", "대상마다 응답 없음 비율과 지연 (위 요약의 숫자는 여기서 나옵니다)");
         statsBody.Set(stats, "normal");
 
 
@@ -816,8 +862,8 @@ public sealed class RecordsScreen : Screen
         var (episodeCard, episodeBody) = ScreenParts.Card(Ui, "records.detail.episodes", "끊김 목록", v.Episodes.Count == 0 ? null : $"{v.Episodes.Count}번 · 줄을 펼치면 주변 회차가 보입니다");
         episodeBody.Set(episodes, v.Episodes.Count == 0 ? "empty" : "normal");
 
-        // 증상 표시와 메모
-        var (marksCard, marksBody) = ScreenParts.Card(Ui, "records.detail.marks", "증상 표시와 메모");
+        // 렉 순간 표시와 메모
+        var (marksCard, marksBody) = ScreenParts.Card(Ui, "records.detail.marks", "렉 순간 표시와 메모");
         RenderProfile.Time("records.detail.marks", () => marksBody.Set(MarksPanel(r, h, label), "normal"));
 
         // 이 측정 중 진단
@@ -843,7 +889,7 @@ public sealed class RecordsScreen : Screen
         content.Children.Add(grid);
     }
 
-    private void DrawTimeline() => RenderProfile.Time("records.timeline", DrawTimelineNow);
+    private void DrawTimeline() => RenderProfile.Time("records.timeline", () => DrawTimelineNow());
 
     private static string TrendSummary(IReadOnlyList<TrendLine> lines) =>
         "지연 추세. " + string.Join(". ", lines.Select(t => t.NoBaseline ? $"{t.Name} 값이 적어 추세 없음"
@@ -961,14 +1007,15 @@ public sealed class RecordsScreen : Screen
 
     private int? lastPicked;
 
-    private void DrawTimelineNow()
+    /// <param name="background">참이면 장면 계산을 작업 스레드에서 (첫 그리기·크기 바뀜). 명령(확대·이동)은 바로 그린다</param>
+    private void DrawTimelineNow(bool background = false)
     {
         if (detail?.Record.Header is not { } h || timeline is null || timeline.ActualWidth <= 0) return;
         var r = detail.Record;
         long nowMs = EndMs(detail);
         var (from, to) = view.Window(nowMs);
         var label = ScreenParts.TimeLabel(h.StartedAt, Context.Now);
-        // 창과 무관한 부분(증상 표시·링크 끊김·띠·회차 대표값)은 기록마다 한 번만 구한다. 보통은 상세를 열 때 백그라운드에서
+        // 창과 무관한 부분(렉 순간 표시·링크 끊김·띠·회차 대표값)은 기록마다 한 번만 구한다. 보통은 상세를 열 때 백그라운드에서
         // 미리 구해 둔다 (M7 UI 시험 1차: 12시간 기록에서 그릴 때마다 4만 회차를 다시 구해 프레임 예산을 넘김)
         if (!ReferenceEquals(timelineData?.For, detail))
         {
@@ -979,8 +1026,45 @@ public sealed class RecordsScreen : Screen
         var td = timelineData!;
         // Wi‑Fi 신호 선이 있으면 오른쪽 축 여백을 뺀다: 열 수를 쓰기 전에 정한다 (M12 설계 C)
         timeline.SignalAxis = td.Signal.Axis;
-        TimelineFrame frame = default!;
-        RenderProfile.Time("records.timeline.frame", () => frame = TimelineModel.Frame(r.Rounds, h.Targets, r.Gaps, td.Marks, td.Downs, td.Bands, from, to, timeline.Columns, h.IntervalMs, $"{label(from)}~{label(to)}", td.Reps, td.Signal));
+        int columns = timeline.Columns;
+        string windowLabel = $"{label(from)}~{label(to)}";
+        // 대표값 캐시는 장면 계산이 고친다: UI(명령 즉시 그리기)와 작업 스레드(첫 그리기)가 동시에 쓰지 않게 잠근다
+        TimelineFrame Compute() { lock (td.Reps) return TimelineModel.Frame(r.Rounds, h.Targets, r.Gaps, td.Marks, td.Downs, td.Bands, from, to, columns, h.IntervalMs, windowLabel, td.Reps, td.Signal); }
+        int seq = ++timelineSeq;
+        if (!background)
+        {
+            TimelineFrame frame = default!;
+            RenderProfile.Time("records.timeline.frame", () => frame = Compute());
+            ApplyTimeline(frame, label, from, to);
+            return;
+        }
+        // 첫 그리기·크기 바뀜 (M13 노트북 low bench: 장면 계산 33~38 ms가 한 프레임을 막았다, GPT 검토 3): 폭(열 수)은 UI에서 읽고 계산만 작업 스레드에서.
+        // 돌아왔을 때 같은 패널·기록·세대·열 수이고 그 뒤 다른 그리기가 없었을 때만 보인다. 계산 중인 것은 "그리기 끝남"·상세 준비에 센다
+        var panel = timeline;
+        var opened = detail;
+        int gen = renderGen;
+        Interlocked.Increment(ref timelineInFlight);
+        _ = Task.Run(Compute).ContinueWith(t =>
+        {
+            if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                Interlocked.Decrement(ref timelineInFlight);
+                if (Context.IsClosing() || Suspended || seq != timelineSeq || gen != renderGen || !ReferenceEquals(panel, timeline) || !ReferenceEquals(opened, detail) || timeline is null)
+                {
+                    Context.QueueDiag();
+                    return;
+                }
+                if (t.IsFaulted) { DrawTimelineNow(); Context.QueueDiag(); return; }   // 예전처럼 UI에서 (같은 예외면 같은 길로)
+                if (timeline.Columns != columns) { QueueTimeline(); Context.QueueDiag(); return; }   // 그 사이 폭이 바뀜: 새 폭으로 다시
+                ApplyTimeline(t.Result, label, from, to);
+                Context.QueueDiag();
+            })) Interlocked.Decrement(ref timelineInFlight);
+        }, TaskScheduler.Default);
+    }
+
+    private void ApplyTimeline(TimelineFrame frame, Func<long, string> label, long from, long to)
+    {
+        if (timeline is null) return;
         RenderProfile.Time("records.timeline.show", () => timeline.Show(frame, label, false, $"{label(from)}부터 {label(to)}까지 ({MeasureScreen.RangeLength(view, from, to)})"));
         timelineLegend?.SetSignal(frame.Signal);
         if (timelineRange is not null)
@@ -990,6 +1074,9 @@ public sealed class RecordsScreen : Screen
             AutomationProperties.SetName(timelineRange, timelineRange.Text);
         }
     }
+
+    private int timelineSeq;
+    private int timelineInFlight;   // 작업 스레드에서 계산 중인 타임라인 장면 (Interlocked)
 
     private TimelineData? timelineData;
     private (OpenedRecord For, RecordDetailView View)? detailView;
@@ -1022,7 +1109,7 @@ public sealed class RecordsScreen : Screen
         }
     }
 
-    /// <summary>범례: 줄을 넘기는 공용 범례 (150%에서 "증상 표시"가 잘렸다, M11 C3) + Wi‑Fi 신호 항목 (M12 설계 C).</summary>
+    /// <summary>범례: 줄을 넘기는 공용 범례 (150%에서 "렉 순간 표시"가 잘렸다, M11 C3) + Wi‑Fi 신호 항목 (M12 설계 C).</summary>
     private UIElement Legend() => timelineLegend = new TimelineLegend(Ui, "records.timeline.legend");
 
     // ---------------- 끊김 줄과 구간 상세 ----------------
@@ -1078,7 +1165,7 @@ public sealed class RecordsScreen : Screen
         panel.Children.Add(Fonts.Wrapped(d.Links.Count == 0 ? "앞뒤 3초 안 링크 끊김 관측 없음"
             : "링크 끊김 관측: " + string.Join(", ", d.Links.Select(l => $"{l.Adapter} {TimelineModel.Seconds(l.ToMs - l.FromMs)}")) + (d.MoreLinks > 0 ? $" 외 {d.MoreLinks}건" : ""), Typography.Caption, Ui.Brushes.Muted));
         foreach (var m in d.Marks)
-            panel.Children.Add(Fonts.Wrapped($"증상 표시 {m.Wall.ToOffset(offset):HH:mm:ss}" + (m.Memo is { } memo ? " · " + memo : ""), Typography.Caption, Ui.Brushes.Ink));
+            panel.Children.Add(Fonts.Wrapped($"렉 순간 표시 {m.Wall.ToOffset(offset):HH:mm:ss}" + (m.Memo is { } memo ? " · " + memo : ""), Typography.Caption, Ui.Brushes.Ink));
         if (d.EvidenceDamaged) panel.Children.Add(Fonts.Wrapped("근거 일부를 읽지 못했습니다.", Typography.Caption, Ui.Brushes.Muted));
         var copy = new GlassButton(Ui, ButtonKind.Ghost, $"records.episode.{index}.copy", "상세 복사", Icons.Card) { HorizontalAlignment = HorizontalAlignment.Left };
         copy.Click += async (_, _) => await CopyAsync(RecordView.Copy(h, d));
@@ -1122,10 +1209,13 @@ public sealed class RecordsScreen : Screen
         var marks = SymptomMarks.FromEvents(r.Events, r.NoteLines).Marks;
         if (marks.Count == 0)
         {
-            stack.Children.Add(Named("records.marks.none", "이 측정에는 증상 표시가 없습니다.", Typography.Body, Ui.Brushes.Muted));
+            stack.Children.Add(Named("records.marks.none", "이 측정에는 렉 순간 표시가 없습니다.", Typography.Body, Ui.Brushes.Muted));
             return stack;
         }
-        bool editable = detail?.Lifecycle != RecordLifecycle.Running;
+        // 이전 이름(NetPulse)의 기록 위치는 읽기 전용 (M13 A1-8): 메모 고치기를 내지 않는다 (서비스도 막는다)
+        bool legacy = Context.Records.Items.FirstOrDefault(i => i.Key == detailKey) is { } here && Context.Memos.IsReadOnly(here.Entry.Segments);
+        bool editable = detail?.Lifecycle != RecordLifecycle.Running && !legacy;
+        if (legacy) stack.Children.Add(Named("records.marks.readonly", RecordFolderRules.ReadOnlyName + "의 기록이라 메모를 고칠 수 없습니다 (읽기 전용).", Typography.Caption, Ui.Brushes.Muted));
         foreach (var (m, i) in marks.Select((m, i) => (m, i)))
         {
             var row = new StackPanel { Spacing = Space.S1 };
@@ -1298,6 +1388,15 @@ public sealed class RecordsScreen : Screen
         }
         else
         {
+            if (result.ReadOnly)
+            {
+                // 화면이 열어 둔 칸이어도 서비스가 막았다 (M13 A1-8)
+                editing.Remove(mark.Mark); memoDrafts.Remove(mark.Mark);
+                Context.Toasts.Show(ToastKind.Warning, "메모를 고칠 수 없습니다", RecordFolderRules.ReadOnlyName + "의 기록은 읽기 전용입니다.");
+                memoState.Remove((key, mark.Mark));
+                if (Here()) Rerender();
+                return;
+            }
             memoState[(key, mark.Mark)] = "저장하지 못했습니다";
             // 다시 그리지 않고 그 칸에만 오류 (초안은 memoDrafts에 그대로): 다시 그리면 다른 칸을 고치거나 끊김 줄로 간 사용자의
             // 초점·스크롤을 빼앗았다 (G4 M7 6라운드 1. 그 전에는 초점이 사이드바로 가 오류가 안 보였다, M7 UI 시험 2차).
@@ -1492,6 +1591,7 @@ public sealed class RecordsScreen : Screen
         var items = Context.Records.Items;
         return new
         {
+            guide = mode == Mode.Detail && guide is { } g ? new { g.Headline, checks = g.Checks.Select(c => c.Id).ToArray(), isp = g.SuggestIsp, marks = g.Marks.Count } : null,   // M13 C2
             timelineState = timeline?.Diag(),
             timelineRange = timelineRange?.Text,
             legendSignal = timelineLegend?.SignalKey,

@@ -39,7 +39,7 @@ public sealed class KeyboardTests
 
     private const ushort Control = 0x11, KeyM = 0x4D;
 
-    /// <summary>Ctrl+M (증상 표시 단축키, M5). 보낼 때마다 전경 확인은 Press와 같다.</summary>
+    /// <summary>Ctrl+M (렉 순간 표시 단축키, M5). 보낼 때마다 전경 확인은 Press와 같다.</summary>
     private static void PressCtrlM(AppDriver app)
     {
         var fg = Native.GetForegroundWindow();
@@ -114,7 +114,7 @@ public sealed class KeyboardTests
     [Fact]
     public void KeyboardAloneStartsMarksWithAMemoAndStops()
     {
-        // M5 설계 4.9: 첫 측정 시작·증상 표시(Ctrl+M)·메모 저장(Enter)·중지를 키보드만으로
+        // M5 설계 4.9: 첫 측정 시작·렉 순간 표시(Ctrl+M)·메모 저장(Enter)·중지를 키보드만으로
         var userData = AppDriver.NewUserData();
         try
         {
@@ -131,7 +131,7 @@ public sealed class KeyboardTests
             foreach (var ch in "keyboard") Press(app, (ushort)char.ToUpperInvariant(ch));
             Press(app, Enter);
             app.WaitDiag(d => d.GetProperty("marks").EnumerateArray().Any(m => (m.GetProperty("Memo").GetString() ?? "").Length > 0), b => b, "메모 저장 (Enter)");
-            Assert.Equal("measure.mark", Focused(app));   // 저장 뒤 초점은 증상 표시 버튼으로
+            Assert.Equal("measure.mark", Focused(app));   // 저장 뒤 초점은 렉 순간 표시 버튼으로
             for (int i = 0; i < 10 && Focused(app) != "measure.stop"; i++) PressShiftTab(app);
             Assert.Equal("measure.stop", Focused(app));
             Press(app, Enter);
@@ -447,6 +447,12 @@ public sealed class KeyboardTests
                 Assert.Equal("profile.target.1.method.tcp", Focused(app));
                 Press(app, Space);
                 AppDriver.WaitFor(() => app.Exists("profile.target.1.port"), b => b, "포트 칸");
+                // 나타난 것만으로는 아직 배치 전일 수 있다: 화면에 자리 잡고 초점을 받을 수 있을 때 Tab (M13 노트북: Tab이 TCP 단추에 머묾)
+                AppDriver.WaitFor(() =>
+                {
+                    try { var p = app.Find("profile.target.1.port").Current; return p.IsKeyboardFocusable && !p.IsOffscreen && !p.BoundingRectangle.IsEmpty; }
+                    catch (ElementNotAvailableException) { return false; }
+                }, b => b, "포트 칸 배치");
                 Press(app, Tab);
                 Assert.Equal("profile.target.1.port", Focused(app));
                 app.WaitDiag(d => Sd(d).GetProperty("saveEnabled").GetBoolean(), b => b, "저장 켜짐");
@@ -463,7 +469,7 @@ public sealed class KeyboardTests
         finally { AppDriver.DeleteUserData(userData); }
     }
 
-    /// <summary>M9 C1 키보드: 트레이 메뉴(Win32 팝업)는 Esc로 닫히고, 화살표로 "증상 표시"에 가서 Enter로 고른다.</summary>
+    /// <summary>M9 C1 키보드: 트레이 메뉴(Win32 팝업)는 Esc로 닫히고, 화살표로 "렉 순간 표시"에 가서 Enter로 고른다.</summary>
     [Fact]
     public void TrayMenuWorksWithTheKeyboard()
     {
@@ -485,10 +491,10 @@ public sealed class KeyboardTests
             app.PostTray(AppDriver.WmContextMenu);
             AppDriver.WaitFor(() => app.TrayMenuItems(), i => i.Count >= 3, "다시 메뉴");
             string Highlighted() { try { return AutomationElement.FocusedElement?.Current.Name ?? ""; } catch (ElementNotAvailableException) { return ""; } }
-            for (int i = 0; i < 5 && Highlighted() != "증상 표시"; i++) Press(app, Down);
-            Assert.Equal("증상 표시", Highlighted());
+            for (int i = 0; i < 5 && Highlighted() != "렉 순간 표시"; i++) Press(app, Down);
+            Assert.Equal("렉 순간 표시", Highlighted());
             Press(app, Enter);
-            app.WaitDiag(d => d.GetProperty("marks").GetArrayLength(), n => n == 1, "증상 표시 (Enter)");
+            app.WaitDiag(d => d.GetProperty("marks").GetArrayLength(), n => n == 1, "렉 순간 표시 (Enter)");
             Assert.Equal((0, 0), app.Exit());
         }
         finally { AppDriver.DeleteUserData(userData); }
@@ -567,6 +573,16 @@ public sealed class KeyboardTests
             var parts = Sd(d).GetProperty("detail").GetProperty("window").GetString()!.Trim('(', ')').Split(',')
                 .Select(p => long.Parse(p.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             double fraction = ((start + end) / 2.0 - parts[0]) / (parts[1] - parts[0]);
+            // M13 설계 C2로 요약 카드가 타임라인 위에 들어와 타임라인이 첫 화면 아래로 내려갔다: 창 안에 들어올 때까지 내린다 (노트북 확인)
+            var win = app.Window.Current.BoundingRectangle;
+            for (int p = 0; p <= 100; p += 10)
+            {
+                var tr = app.Find("records.timeline").Current.BoundingRectangle;
+                double clickY = tr.Top + tr.Height * 0.6;
+                if (clickY >= win.Top + 80 && clickY + 8 <= win.Bottom) break;
+                app.ScrollTo("records.scroll", p + 10);
+                Thread.Sleep(250);
+            }
             ClickAt(app, "records.timeline", fraction, 0.6);
             app.WaitDiag(x => Sd(x).GetProperty("detail").GetProperty("expanded").GetInt32(), n => n == 0, "누른 끊김 펼침");
             app.WaitDiag(x => x.GetProperty("focused").ToString(), f => f == "records.episode.0", "그 끊김 줄로 초점");

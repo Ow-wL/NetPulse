@@ -28,16 +28,51 @@ jobs:
         run: |
           Write-Host "checkout: $(git rev-parse HEAD)"
           Write-Host "head:     ${{ github.event.pull_request.head.sha || github.sha }}"
+      # 설치 프로그램 컴파일러 (M13 설계 B1): 고정 판만. 설치 스크립트가 판을 다시 막는다.
+      # Chocolatey·winget에는 6.4.3이 없고 제작사 사이트에서도 내려갔다 (2026-11-23 확인): 공식 GitHub 릴리스 파일을 SHA256·서명으로 확인해
+      # 포터블 모드(별도 AppId, 제거 등록·파일 연결 없음)로 임시 폴더에 풀고 CLUTCHLINK_ISCC로 가리킨다. 실행기에 미리 있는 Inno Setup은 건드리지 않는다.
+      # 오류 글은 ASCII (실행기가 인라인 스크립트를 BOM 없이 저장해 Windows PowerShell 5.1에서 한글이 깨질 수 있다, GPT 검토). build/installer/README.md
+      - name: Inno Setup (pinned)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_4_3/innosetup-6.4.3.exe'
+          $sha = 'F3C42116542C4CC57263C5BA6C4FEABFC49FE771F2F98A79D2F7628B8762723B'
+          $isccSha = '8A430B74FD1ECEF5651F514A62B5341B0C65E1A53FFE5BA33CC26CF57E67029F'
+          $exe = Join-Path $env:RUNNER_TEMP 'innosetup-6.4.3.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.4.3'
+          $log = Join-Path $env:RUNNER_TEMP 'inno-6.4.3-install.log'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing -TimeoutSec 300
+          $got = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          if ($got -ne $sha) { throw "Inno Setup 6.4.3 installer SHA256 mismatch: $got" }
+          $sig = Get-AuthenticodeSignature -LiteralPath $exe
+          if ($sig.Status -ne 'Valid') { throw "Inno Setup 6.4.3 installer signature not valid: $($sig.Status)" }
+          $setupArgs = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=3010', '/SP-', '/NOICONS', '/PORTABLE=1', '/CURRENTUSER', "/DIR=`"$dir`"", "/LOG=`"$log`""
+          $p = Start-Process -FilePath $exe -ArgumentList $setupArgs -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Select-Object -Last 40 | Write-Host }
+            throw "Inno Setup 6.4.3 install failed (exit $($p.ExitCode))"
+          }
+          # 임시 폴더의 ISCC.exe만 쓴다. 파일 판 정보가 0.0.0.0이라 판은 SHA256으로 확인
+          $iscc = Join-Path $dir 'ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc -PathType Leaf)) {
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Select-Object -Last 40 | Write-Host }
+            throw "ISCC.exe not found in $dir"
+          }
+          $isccGot = (Get-FileHash -LiteralPath $iscc -Algorithm SHA256).Hash
+          if ($isccGot -ne $isccSha) { throw "ISCC.exe SHA256 mismatch: $isccGot" }
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "CLUTCHLINK_ISCC=$iscc`n", (New-Object Text.UTF8Encoding $false))
+          Write-Host "ISCC: $iscc"
       - name: Build, test, publish (UI tests run locally as G3)
         run: ./build/build.ps1
       # 깨끗한 실행기에서 같은 절차로 만든 배포 파일 (M10 설계 B5): build.ps1이 배포 검사·이진 검사를 통과한 경우에만 여기에 온다.
-      # 공개 저장소의 워크플로 산출물은 공개로 다룬다 (4.7): 허용 4개만 올린다 (TRX·로그·manifest 원본은 올리지 않음).
+      # 공개 저장소의 워크플로 산출물은 공개로 다룬다 (4.7): 허용 5개만 올린다 (TRX·로그·manifest 원본은 올리지 않음).
       - name: Collect release files (allow list)
         run: |
           $dir = Get-ChildItem artifacts -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'release/release.json') } | Select-Object -First 1
           if (-not $dir) { throw 'release 폴더가 없습니다.' }
           $info = Get-Content (Join-Path $dir.FullName 'release/release.json') -Encoding UTF8 -Raw | ConvertFrom-Json
-          $allow = @("NetPulse-$($info.version)-win-x64.zip", "NetPulse-$($info.version)-win-x64.exe", 'SHA256SUMS.txt', 'release.json')
+          $allow = @("ClutchLink-$($info.version)-win-x64.zip", "ClutchLink-$($info.version)-win-x64.exe", "ClutchLink-$($info.version)-setup.exe", 'SHA256SUMS.txt', 'release.json')
           $have = @(Get-ChildItem (Join-Path $dir.FullName 'release') -File | ForEach-Object Name | Sort-Object)
           if (($have -join '|') -ne (($allow | Sort-Object) -join '|')) { throw "release 파일이 허용 목록과 다릅니다: $($have -join ', ')" }
           New-Item -ItemType Directory upload | Out-Null
@@ -46,7 +81,7 @@ jobs:
           Get-Content upload/SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: netpulse-release-${{ github.event.pull_request.head.sha || github.sha }}
+          name: clutchlink-release-${{ github.event.pull_request.head.sha || github.sha }}
           path: upload/
           if-no-files-found: error
           retention-days: 14

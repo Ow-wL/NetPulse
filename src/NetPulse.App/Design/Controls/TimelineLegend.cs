@@ -12,7 +12,7 @@ namespace NetPulse.App.Design.Controls;
 
 /// <summary>
 /// 겹침 타임라인의 범례 (측정·기록 화면이 같이 쓴다). 항목이 한 줄에 다 들어가지 않으면 다음 줄로 넘긴다:
-/// 150%에서 마지막 항목 "증상 표시"가 잘렸다 (M11 시각 검토 C3). Wi‑Fi 신호가 관측된 측정만 신호 항목을 더한다 (M12 설계 C):
+/// 150%에서 마지막 항목 "렉 순간 표시"가 잘렸다 (M11 시각 검토 C3). Wi‑Fi 신호가 관측된 측정만 신호 항목을 더한다 (M12 설계 C):
 /// 선이면 견본 + 글, 권한 없음·지원 안 함처럼 값이 없으면 견본 없이 상태 글 (긴 글은 항목 안에서 줄을 바꾼다).
 /// </summary>
 public sealed class TimelineLegend : UserControl
@@ -31,7 +31,7 @@ public sealed class TimelineLegend : UserControl
         Add(ui.Brushes.Series2, true, "로컬 대상 지연");
         Add(ui.Brushes.Bad, false, "응답 없음이 관측된 회차");
         Add(ui.Brushes.Muted, true, "관측 공백");
-        Add(ui.Brushes.Warn, true, "증상 표시");
+        Add(ui.Brushes.Warn, true, "렉 순간 표시");
     }
 
     /// <summary>신호 항목을 장면에 맞춘다 (같으면 그대로). 신호가 관측되지 않은 측정은 항목이 없다.</summary>

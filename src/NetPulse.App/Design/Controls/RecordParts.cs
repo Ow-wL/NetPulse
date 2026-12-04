@@ -54,7 +54,7 @@ public sealed class TrendChart : GroupPanel
         double w = ActualWidth, h = ActualHeight;
         canvas.Children.Clear();
         if (w <= 0 || h <= 0) return;
-        double plotH = h - Typography.Caption.Size - ChartStyle.AxisGap;
+        double plotH = h - Fonts.MeasuredLine(Typography.Caption) - ChartStyle.AxisGap;   // 실제 글자 높이만큼 (M13 D)
         double max = AxisMax(lines.SelectMany(l => l.Line.Segments).SelectMany(s => s).Select(p => p.MedianMs).DefaultIfEmpty(0).Max());
         double X(long ms) => w * (ms - fromMs) / (toMs - fromMs);
         double Y(double v) => plotH - Math.Min(v, max) / max * plotH;

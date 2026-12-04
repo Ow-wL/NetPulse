@@ -14,7 +14,7 @@ public sealed class M10TermsTests
     private static string Screen(JsonElement d) => d.TryGetProperty("screen", out var s) ? s.GetString() ?? "" : "";
     private static string[] Kinds(AppDriver app) => [.. app.ReadLog().Select(e => e.GetProperty("kind").GetString()!)];
 
-    /// <summary>동의 전에 만들어지면 안 되는 것: 설정·측정 구성·기록·진단 폴더와 시작 기록 (앱 기록 파일 하나만 있다).</summary>
+    /// <summary>동의 전에 만들어지면 안 되는 것: 설정·측정 설정·기록·진단 폴더와 시작 기록 (앱 기록 파일 하나만 있다).</summary>
     private static void AssertNothingStarted(AppDriver app)
     {
         var kinds = Kinds(app);
@@ -170,7 +170,7 @@ public sealed class M10TermsTests
         Assert.Contains("Microsoft", app.Text("terms.fulltext"), StringComparison.Ordinal);
         app.Invoke("terms.legal");
         var items = app.WaitDiag(d => d.GetProperty("legalItems").ValueKind == JsonValueKind.Number ? d.GetProperty("legalItems").GetInt32() : 0, n => n > 2, "고지 목록");
-        Assert.True(items >= 12, $"고지 항목 {items}개");                            // 사용 조건, NetPulse, 구성요소 10개
+        Assert.True(items >= 12, $"고지 항목 {items}개");                            // 사용 조건, ClutchLink, 구성요소 10개
         app.Invoke("terms.legal.item.3");
         app.WaitDiag(d => d.GetProperty("legalExpanded").GetInt32(), i => i == 3, "항목 펼침");
         var text = (ValuePattern)app.Find("terms.legal.text.3").GetCurrentPattern(ValuePattern.Pattern);

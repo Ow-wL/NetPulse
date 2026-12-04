@@ -14,7 +14,7 @@ namespace NetPulse.Core.Live;
 /// <summary>측정 수명 (M5 설계 4.4).</summary>
 public enum HostState { NoProfile, Idle, Starting, Measuring, Stopping }
 
-/// <summary>증상 표시 하나의 화면 값: 메모와 쓰기 상태.</summary>
+/// <summary>렉 순간 표시 하나의 화면 값: 메모와 쓰기 상태.</summary>
 public sealed record SymptomView(string Mark, long AtMs, DateTimeOffset Wall, string? Memo, EventWriteState State, bool Truncated);
 
 /// <summary>끝난 측정: 결과와 기록을 다시 읽은 확정 분석.</summary>
@@ -91,6 +91,7 @@ public sealed class MeasurementHost : IAsyncDisposable
     private string? startError;
     /// <summary>종료가 시작되면 새 시작을 받지 않는다 (M9 설계 A1 종료 합류).</summary>
     private bool startsBlocked;
+    private string? blockReason;   // 막은 이유 (시작을 누르면 보인다, M13 설계 U4 4절 7)
     /// <summary>진행 중인 시작이 끝나면(성공·실패) 풀린다. 시작 중이 아니면 끝난 작업.</summary>
     private TaskCompletionSource startDone = Completed();
 
@@ -133,7 +134,7 @@ public sealed class MeasurementHost : IAsyncDisposable
 
     public IAppWorld World => world;
     public ProfileLoadStatus LoadStatus { get; }
-    /// <summary>읽지 못한 측정 구성 파일을 옮겨 둔 곳 (첫 실행 안내에서 알림).</summary>
+    /// <summary>읽지 못한 측정 설정 파일을 옮겨 둔 곳 (첫 실행 안내에서 알림).</summary>
     public string? MovedTo { get; }
     public ProfileSet? Profiles { get { lock (gate) return profiles; } }
     public Profile? CurrentProfile { get { lock (gate) return Current(profiles); } }
@@ -153,9 +154,58 @@ public sealed class MeasurementHost : IAsyncDisposable
     public void BlockStarts() { lock (gate) startsBlocked = true; }
 
     /// <summary>세션 종료가 취소되면 다시 시작을 받는다.</summary>
-    public void UnblockStarts() { lock (gate) startsBlocked = false; }
+    public void UnblockStarts() { lock (gate) { startsBlocked = false; blockReason = null; } }
+
+    /// <summary>
+    /// 측정하지 않을 때만 새 시작을 막는다 (M13 설계 U4 4절 7: 업데이트 설치기를 여는 동안). 상태 확인과 막기가 한 잠금 안이라
+    /// 측정 시작과 겹치면 먼저 확정된 쪽이 이긴다. 막았으면 true. 막힌 동안 시작을 누르면 <paramref name="reason"/>을 보인다.
+    /// </summary>
+    public bool TryBlockStartsWhileIdle(string reason)
+    {
+        lock (gate)
+        {
+            if (state is not (HostState.Idle or HostState.NoProfile) || startsBlocked) return false;   // 측정 설정이 없는 것도 측정하지 않는 상태 (G4 M13 1라운드 중요 2)
+            startsBlocked = true;
+            blockReason = reason;
+            return true;
+        }
+    }
 
     public bool StartsBlocked { get { lock (gate) return startsBlocked; } }
+
+    private string? fixedBlock;
+
+    /// <summary>
+    /// 이 실행이 끝날 때까지 측정 시작을 막는다 (G4 M13 5라운드 차단 1: 쓸 기록 위치가 읽기 전용 위치에 걸림). <see cref="UnblockStarts"/>(세션 종료 취소·설치 실패)로 풀리지 않는다.
+    /// 시작을 누르면 <paramref name="reason"/>을 보인다.
+    /// </summary>
+    public void BlockStartsForThisRun(string reason) { lock (gate) fixedBlock = reason; }
+
+    public string? FixedBlockReason { get { lock (gate) return fixedBlock; } }
+
+    private CancellationTokenSource idleCts = new();
+
+    /// <summary>
+    /// 측정하지 않는 동안(<see cref="HostState.Idle"/>·<see cref="HostState.NoProfile"/>)에만 살아 있는 취소 신호 (G4 M13 2라운드 차단 1).
+    /// 시작은 잠금 안에서 <see cref="HostState.Starting"/>으로 바꾼 직후, 장면 게시·세션 시작보다 먼저 이 신호를 취소한다.
+    /// 업데이트 요청은 이 신호에 묶고 보내기 직전에 <see cref="IdleNow"/>를 잠금 안 상태로 보므로, 시작과 겹친 요청은 측정 세션이 열리기 전에 끊긴다.
+    /// 측정하는 중이면 이미 취소된 신호를 준다. 어느 스레드에서든 부를 수 있다.
+    /// </summary>
+    public CancellationToken IdleToken
+    {
+        get
+        {
+            lock (gate)
+            {
+                if (state is not (HostState.Idle or HostState.NoProfile)) return new CancellationToken(true);
+                if (idleCts.IsCancellationRequested) idleCts = new CancellationTokenSource();   // 측정이 끝나 다시 쉬는 상태: 새 신호 (옛 원본은 쥔 쪽이 있을 수 있어 Dispose하지 않는다)
+                return idleCts.Token;
+            }
+        }
+    }
+
+    /// <summary>지금 측정하지 않는가 (게시된 장면이 아니라 잠금 안의 실제 상태). 어느 스레드에서든 부를 수 있다.</summary>
+    public bool IdleNow { get { lock (gate) return state is HostState.Idle or HostState.NoProfile; } }
     /// <summary>측정이 끝남 (최근 측정 목록을 다시 읽을 때).</summary>
     public event Action<FinishedMeasurement>? Finished;
 
@@ -169,7 +219,7 @@ public sealed class MeasurementHost : IAsyncDisposable
     private static Profile? Current(ProfileSet? set) =>
         set is null ? null : set.Profiles.FirstOrDefault(p => p.Id == set.LastUsedId) ?? set.Profiles.FirstOrDefault();
 
-    // ---------------- 측정 구성 ----------------
+    // ---------------- 측정 설정 ----------------
 
     public async Task<DetectionResult> DetectAsync(CancellationToken cancellationToken)
     {
@@ -178,7 +228,7 @@ public sealed class MeasurementHost : IAsyncDisposable
         return r;
     }
 
-    /// <summary>측정 구성 저장 (검증 오류면 예외). 측정 중에는 바꾸지 않는다.</summary>
+    /// <summary>측정 설정 저장 (검증 오류면 예외). 측정 중에는 바꾸지 않는다.</summary>
     public void SaveProfiles(ProfileSet set)
     {
         lock (gate)
@@ -200,10 +250,13 @@ public sealed class MeasurementHost : IAsyncDisposable
     public async Task<bool> StartAsync()
     {
         Profile profile;
+        bool explain = false;
         lock (gate)
         {
-            if (state is not (HostState.Idle) || startsBlocked) return false;
+            if (state is HostState.Idle && (fixedBlock ?? (startsBlocked ? blockReason : null)) is { } reason) { startError = reason; explain = true; }
+            else if (state is not (HostState.Idle) || startsBlocked || fixedBlock is not null) return false;
         }
+        if (explain) { Publish(); return false; }
         // 작업 문의 표를 받고 시작한다 (G4 M9 1라운드 a1): 옮기기가 독점을 얻으면 이 표가 끝나기(측정 중 상태 게시)를 기다린 뒤
         // 호스트 상태를 다시 보고 거절한다. 표 없이 시작하면 독점 확인과 세션 생성 사이에 끼어들 수 있었다.
         var ticket = options.WorkGate?.TryEnter();
@@ -211,22 +264,26 @@ public sealed class MeasurementHost : IAsyncDisposable
         {
             lock (gate)
             {
-                if (state is not (HostState.Idle) || startsBlocked) return false;
+                if (state is not (HostState.Idle) || startsBlocked || fixedBlock is not null) return false;
                 startError = "기록을 옮기는 중에는 측정을 시작할 수 없습니다.";
             }
             Publish();
             return false;
         }
         using var held = ticket;
+        CancellationTokenSource leavingIdle;
         lock (gate)
         {
-            if (state is not (HostState.Idle) || startsBlocked) return false;
-            profile = Current(profiles) ?? throw new InvalidOperationException("측정 구성이 없습니다.");
+            if (state is not (HostState.Idle) || startsBlocked || fixedBlock is not null) return false;
+            profile = Current(profiles) ?? throw new InvalidOperationException("측정 설정이 없습니다.");
             state = HostState.Starting;
             startError = null;
             finished = null;
             if (!options.HoldStart) startDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            leavingIdle = idleCts;
         }
+        // 쉬는 동안의 신호를 게시·세션 시작보다 먼저 끊는다 (취소 콜백은 잠금 밖에서, G4 M13 2라운드 차단 1)
+        try { leavingIdle.Cancel(); } catch (ObjectDisposedException) { } catch (AggregateException) { }
         Publish();
         if (options.HoldStart) return true;   // 시험·캡처: 시작 중 화면에 멈춤
         var done = startDone;
@@ -314,7 +371,7 @@ public sealed class MeasurementHost : IAsyncDisposable
         Finished?.Invoke(done);
     }
 
-    // ---------------- 증상 표시·메모 ----------------
+    // ---------------- 렉 순간 표시·메모 ----------------
 
     public SymptomTicket? MarkSymptom(string? memo = null)
     {

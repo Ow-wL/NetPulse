@@ -140,6 +140,40 @@ public sealed class ShowcaseTests
         return data;
     }
 
+    /// <summary>넘침 검사가 좁은 칸의 긴 한 줄과 조상이 자르는 글은 잡고, 넉넉한 칸의 같은 글과 줄여 맞춘 글은 통과시킨다 (G4 M13 12·13라운드).</summary>
+    [Fact]
+    public void OverflowProbeCatchesAClippedLineButNotAFittingOne()
+    {
+        using var app = Showcase("--freeze-motion", "--selftest", "overflow");
+        var result = app.WaitSelfTest("overflow");
+        Assert.False(result.TryGetProperty("error", out var error), "자체 시험 오류: " + error);
+        Assert.True(result.GetProperty("narrow").GetBoolean(), "좁은 칸(60)의 긴 한 줄을 넘침으로 잡지 못함");
+        Assert.False(result.GetProperty("wide").GetBoolean(), "넉넉한 칸(1000)의 같은 글을 넘침으로 봄");
+        Assert.True(result.GetProperty("clipped").GetBoolean(), "자기 칸은 넉넉하나 조상이 좁은 칸에서 자르는 글을 넘침으로 잡지 못함 (G4 13라운드)");
+        Assert.False(result.GetProperty("scaled").GetBoolean(), "좁은 칸에 맞게 Viewbox로 줄인 글을 넘침으로 봄 (G4 13라운드)");
+        Assert.True(result.GetProperty("wholeWords").GetBoolean(), "좁은 칸에서 끊을 곳 없는 긴 낱말의 WrapWholeWords 넘침을 잡지 못함 (G4 16라운드)");
+        Assert.False(result.GetProperty("forced").GetBoolean(), "같은 낱말을 Wrap으로 칸 안에서 줄바꿈한 글을 넘침으로 봄 (G4 16라운드)");
+        app.Close();
+    }
+
+    [Fact]
+    public void HeaderActionsWrapAndFitInANarrowRow()
+    {
+        using var app = Showcase("--freeze-motion", "--selftest", "actionrow");
+        var result = app.WaitSelfTest("actionrow");
+        Assert.False(result.TryGetProperty("error", out var error), "자체 시험 오류: " + error);
+        Assert.True(result.GetProperty("natural").GetDouble() > result.GetProperty("width").GetDouble(), "시험 단추 줄이 좁은 폭보다 넓지 않아 확인이 되지 않음: " + result);
+        Assert.True(result.GetProperty("wideNatural").GetDouble() > result.GetProperty("width").GetDouble(), "넓은 단추가 줄보다 넓지 않아 확인이 되지 않음: " + result);
+        Assert.True(result.GetProperty("fits").GetBoolean(), "단추·탭이 단추 줄 폭을 넘음 (G4 14라운드): " + result);
+        Assert.True(result.GetProperty("tabOptionNatural").GetDouble() > result.GetProperty("width").GetDouble(), "긴 선택지가 줄보다 넓지 않아 확인이 되지 않음: " + result);
+        Assert.True(result.GetProperty("clipped").GetArrayLength() == 0, "탭 선택지·단추 이름이 잘리거나 넘침 (G4 15라운드): " + result);
+        Assert.True(result.GetProperty("wideLabelLines").GetDouble() > 1.5, "끊을 곳 없는 긴 단추 이름이 줄을 바꾸지 않음 (G4 16라운드): " + result);
+        Assert.True(result.GetProperty("tabLabelLines").GetDouble() > 1.5, "줄보다 넓은 선택지 이름이 줄을 바꾸지 않음 (G4 16라운드): " + result);
+        Assert.True(result.GetProperty("wrapped").GetBoolean(), "줄보다 넓은 단추 이름이 줄을 바꾸지 않음: " + result);
+        Assert.True(result.GetProperty("lines").GetInt32() >= 2, "항목이 다음 줄로 넘어가지 않음: " + result);
+        app.Close();
+    }
+
     [Theory, MemberData(nameof(LayoutCases))]
     public void NothingIsClippedOrOverlapping(string section, string scale)
     {
@@ -150,6 +184,7 @@ public sealed class ShowcaseTests
         var report = app.WaitSelfTest("layout").GetProperty("report");
         var trimmed = report.GetProperty("trimmed").EnumerateArray().Select(e => e.GetString()).ToArray();
         var overlaps = report.GetProperty("overlaps").EnumerateArray().Select(e => e.GetString()).ToArray();
+        var overflowed = report.GetProperty("overflowed").EnumerateArray().Select(e => e.GetString()).ToArray();
         var problems = new List<string>();
         foreach (var item in report.GetProperty("items").EnumerateArray())
         {
@@ -161,6 +196,7 @@ public sealed class ShowcaseTests
             if (!inScroll && Math.Abs(vh - h) > 1) problems.Add($"{id} 세로 잘림 {vh:0}/{h:0}");
         }
         Assert.True(trimmed.Length == 0, "글자 잘림: " + string.Join(", ", trimmed));
+        Assert.True(overflowed.Length == 0, "글자 넘침: " + string.Join(", ", overflowed));
         Assert.True(overlaps.Length == 0, "겹침: " + string.Join(", ", overlaps));
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         Assert.Equal(0, app.Close());

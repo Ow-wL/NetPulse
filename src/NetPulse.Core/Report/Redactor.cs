@@ -14,7 +14,7 @@ public sealed record Identity(string Kind, string Value);
 /// 식별 정보 가리기 (M8 설계 3.3 [1-1, 1-2], 구현 중 결정 1·2).
 /// <list type="bullet">
 /// <item>필드별 규칙: 대상 이름 → 역할 + 순번, 주소 → 넣지 않음, 사업자 → "사업자 A·B", 어댑터 → 연결 유형 + 순번, 측정 ID → 시각 부분.</item>
-/// <item>증상 메모: 가린 리포트에는 넣지 않는다 (<see cref="ReportOptions.Memos"/>, DECISIONS "M8 메모: 가린 리포트에서 빼기"). 메모 글을 패턴으로 가리지 않는다.</item>
+/// <item>렉 순간 메모: 가린 리포트에는 넣지 않는다 (<see cref="ReportOptions.Memos"/>, DECISIONS "M8 메모: 가린 리포트에서 빼기"). 메모 글을 패턴으로 가리지 않는다.</item>
 /// <item>안전망 <see cref="Check(ReportDocument)"/>: 내보내기 전에 원본 값이 남았는지 본다.</item>
 /// </list>
 /// </summary>
@@ -94,7 +94,7 @@ public sealed partial class Redactor
         ? ReportRun.Gen(MeasurementId.Contains('_') ? MeasurementId[..MeasurementId.LastIndexOf('_')] : MeasurementId.Length > 16 ? MeasurementId[..16] : MeasurementId)
         : ReportRun.Rec(MeasurementId);
 
-    // 메모 패턴 가림은 없앴다: 가린 리포트에는 증상 메모를 넣지 않는다 (G4 M8 1~6라운드 뒤 사용자 결정, DECISIONS "M8 메모: 가린 리포트에서 빼기").
+    // 메모 패턴 가림은 없앴다: 가린 리포트에는 렉 순간 메모를 넣지 않는다 (G4 M8 1~6라운드 뒤 사용자 결정, DECISIONS "M8 메모: 가린 리포트에서 빼기").
 
     // ---------------- 안전망 ----------------
 

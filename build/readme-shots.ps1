@@ -21,7 +21,7 @@ $short = $manifest.sourceCommit.Substring(0, 10)
 $out = Join-Path $root "artifacts/readme-shots/$short"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
-$env:NETPULSE_EXE = Join-Path $Artifacts 'app/NetPulse.exe'
+$env:NETPULSE_EXE = Join-Path $Artifacts 'app/ClutchLink.exe'
 $env:NETPULSE_UITEST_OUT = Join-Path $out 'work'
 $env:NETPULSE_README_OUT = $out
 $null = Invoke-Step 'readme-build' 300 'dotnet' @('build', 'tests/NetPulse.UiTests', '-c', 'Release') $out

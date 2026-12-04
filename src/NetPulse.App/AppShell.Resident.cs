@@ -156,7 +156,7 @@ public sealed partial class AppShell
         if (options.LiveBalloonTest && !liveBalloonSent)
         {
             liveBalloonSent = true;
-            bool called = tray?.ShowBalloon("NetPulse 시험 풍선", "실측 시험입니다. 이 풍선이 보이면 확인해 주세요.", false) == true;
+            bool called = tray?.ShowBalloon(NetPulse.Core.Product.Name + " 시험 풍선", "실측 시험입니다. 이 풍선이 보이면 확인해 주세요.", false) == true;
             log.Write("liveBalloon", new { called });
         }
     }
@@ -196,7 +196,7 @@ public sealed partial class AppShell
         TrayMenuItem[] items =
         [
             new((int)TrayCommand.Open, "열기", IsDefault: true),
-            new((int)TrayCommand.Mark, "증상 표시", Enabled: measuring),
+            new((int)TrayCommand.Mark, "렉 순간 표시", Enabled: measuring),
             new(0, "", Separator: true),
             new((int)TrayCommand.Exit, "종료"),
         ];
@@ -282,7 +282,7 @@ public sealed partial class AppShell
         var text = TooltipFor(s);
         if (text == tray.Tooltip) return;
         // 경과 시간만 바뀌면 1초에 한 번까지
-        bool onlyElapsed = s.State == HostState.Measuring && notifier.Current == ObservationKind.None && tray.Tooltip.StartsWith("NetPulse · 측정 중", StringComparison.Ordinal);
+        bool onlyElapsed = s.State == HostState.Measuring && notifier.Current == ObservationKind.None && tray.Tooltip.StartsWith(NetPulse.Core.Product.Name + " · 측정 중", StringComparison.Ordinal);
         if (onlyElapsed && DateTime.UtcNow - lastTipAt < Waits.TrayTooltip) return;
         lastTipAt = DateTime.UtcNow;
         tray.SetTooltip(text);
@@ -290,12 +290,12 @@ public sealed partial class AppShell
 
     private string TooltipFor(HostSnapshot s) => s.State switch
     {
-        HostState.Measuring or HostState.Stopping when notifier.Current == ObservationKind.LinkDown => "NetPulse · 링크 끊김 관측 중",
-        HostState.Measuring or HostState.Stopping when notifier.Current == ObservationKind.ExternalNone => "NetPulse · 외부 응답 없음 관측 중",
-        HostState.Measuring => "NetPulse · 측정 중 " + TimelineModel.Seconds(s.ElapsedMs) + " 경과",
-        HostState.Stopping => "NetPulse · 측정을 멈추는 중",
-        HostState.Starting => "NetPulse · 측정을 시작하는 중",
-        _ => "NetPulse · 측정하지 않음",
+        HostState.Measuring or HostState.Stopping when notifier.Current == ObservationKind.LinkDown => NetPulse.Core.Product.Name + " · 링크 끊김 관측 중",
+        HostState.Measuring or HostState.Stopping when notifier.Current == ObservationKind.ExternalNone => NetPulse.Core.Product.Name + " · 외부 응답 없음 관측 중",
+        HostState.Measuring => NetPulse.Core.Product.Name + " · 측정 중 " + TimelineModel.Seconds(s.ElapsedMs) + " 경과",
+        HostState.Stopping => NetPulse.Core.Product.Name + " · 측정을 멈추는 중",
+        HostState.Starting => NetPulse.Core.Product.Name + " · 측정을 시작하는 중",
+        _ => NetPulse.Core.Product.Name + " · 측정하지 않음",
     };
 
     // ---------------- 세션 종료 (A6) ----------------

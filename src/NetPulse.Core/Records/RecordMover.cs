@@ -67,7 +67,7 @@ public sealed record MoveOutcome(IReadOnlyList<string> Moved, IReadOnlyDictionar
 /// </summary>
 public static class RecordMover
 {
-    public const string MovingSuffix = ".moving", MovedSuffix = ".moved", Marker = ".netpulse-moving";
+    public const string MovingSuffix = ".moving", MovedSuffix = ".moved", Marker = Product.FilePrefix + "moving";
 
     /// <summary>
     /// 원본 하나의 계획. 같은 측정은 <b>정본 규칙과 같은 기준</b>(머리의 조각 번호)으로 비교한다 (G4 M9 1라운드 a2·a3):
@@ -267,7 +267,8 @@ public static class RecordMover
     /// 목적지의 우리 <c>.moving</c> 폴더를 지운다 (다음 실행 복구, B3 흐름 9). 남의 것은 건드리지 않는다.
     /// 최종 이름으로 바꾼 뒤 표시를 지우기 전에 끊긴 조각 폴더의 표시 파일도 지운다.
     /// </summary>
-    public static int CleanupOwnMoving(string to)
+    /// <param name="protect">지우면 안 되는 위치 (읽기 전용). 이 위치와 겹치는 <c>.moving</c> 폴더는 통째로 지우지 않는다 (G4 M13 5라운드 차단 2)</param>
+    public static int CleanupOwnMoving(string to, IReadOnlyList<string>? protect = null, Func<string, string?>? resolve = null)
     {
         int n = 0;
         try
@@ -276,12 +277,15 @@ public static class RecordMover
             foreach (var d in Directory.EnumerateDirectories(to, "*" + MovingSuffix))
             {
                 if (!IsOurs(d)) continue;
+                if (protect is { Count: > 0 } && RecordFolderRules.Overlaps(d, protect, resolve)) continue;
                 try { Directory.Delete(d, recursive: true); n++; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
             foreach (var d in Directory.EnumerateDirectories(to))
             {
                 if (RecordCatalog.SegmentId(Path.GetFileName(d)) is null || !IsOurs(d)) continue;
+                // 읽기 전용 위치(또는 그 안)의 조각이면 표식도 건드리지 않는다 (G4 M13 6라운드: 목적지는 그 위의 일반 폴더일 수 있다)
+                if (protect is { Count: > 0 } && RecordFolderRules.UnderAny(Path.Combine(d, Marker), protect, resolve)) continue;
                 try { File.Delete(Path.Combine(d, Marker)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }

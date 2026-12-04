@@ -42,7 +42,7 @@ public sealed class M12ContrastTests
 
     /// <summary>
     /// 장면별 필수 측정 요소. 단추는 단추 ID, 칩·배너·본문 글은 글 요소 ID. 활성·비활성은 실행 중 UIA <c>IsEnabled</c>로 읽어 색과 기준을 고른다
-    /// (예: measure-done의 "증상 표시", profile-locked의 저장·취소·추가·삭제는 비활성).
+    /// (예: measure-done의 "렉 순간 표시", profile-locked의 저장·취소·추가·삭제는 비활성).
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, (string Id, Part Part)[]> Required = new Dictionary<string, (string, Part)[]>
     {

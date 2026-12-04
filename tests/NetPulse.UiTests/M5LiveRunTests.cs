@@ -5,7 +5,7 @@ using NetPulse.Core.Records;
 namespace NetPulse.UiTests;
 
 /// <summary>
-/// 실측 시나리오 (M5 설계 7.3, 로컬, 공개하지 않음): 데모 옵션 없이 빈 사용자 폴더로 첫 실행(실제 탐지) → 측정 시작 → 20초 뒤 증상 표시
+/// 실측 시나리오 (M5 설계 7.3, 로컬, 공개하지 않음): 데모 옵션 없이 빈 사용자 폴더로 첫 실행(실제 탐지) → 측정 시작 → 20초 뒤 렉 순간 표시
 /// → 중지 → 기록 저장 확인 → 다시 실행해 최근 측정에 있음. 응답 성공 여부는 통과 조건이 아니다.
 /// 이 PC의 주소가 화면과 로그에 나오므로 게이트(<c>build/ui-test.ps1</c>)에서 빼고, 출력 폴더를 <c>.loop/</c> 아래로 두고 직접 돌린다:
 /// <c>NETPULSE_UITEST_OUT=.loop/shots/m5-live dotnet test --project tests/NetPulse.UiTests -- --filter-trait Kind=Live</c>
@@ -45,9 +45,9 @@ public sealed class M5LiveRunTests
                 app.WaitDiag(d => d.GetProperty("rounds").GetInt32(), r => r >= 20, "20회차");
                 app.Invoke("measure.mark");
                 app.WaitDiag(d => d.GetProperty("screenDiag").GetProperty("memoOpen").GetBoolean(), o => o, "메모 패널");
-                app.SetText("measure.memo.text", "실측 증상 표시");
+                app.SetText("measure.memo.text", "실측 렉 순간 표시");
                 app.Invoke("measure.memo.save");
-                app.WaitDiag(d => d.GetProperty("marks").EnumerateArray().Any(m => M5Fixtures.Str(m, "Memo") == "실측 증상 표시" && M5Fixtures.Str(m, "state") == "Saved"), b => b, "메모 저장");
+                app.WaitDiag(d => d.GetProperty("marks").EnumerateArray().Any(m => M5Fixtures.Str(m, "Memo") == "실측 렉 순간 표시" && M5Fixtures.Str(m, "state") == "Saved"), b => b, "메모 저장");
                 app.CaptureClient("live-measuring");
 
                 app.Invoke("measure.stop");
@@ -63,7 +63,7 @@ public sealed class M5LiveRunTests
             var record = RecordReader.Read(RecordReader.FindSegments(sessionId, M5Fixtures.RecordRoots(userData)));
             Assert.True(record.Rounds.Count >= 20, $"회차 {record.Rounds.Count}");
             var marks = SymptomMarks.FromEvents(record.Events, record.NoteLines).Marks;
-            Assert.Contains(marks, m => m.Memo == "실측 증상 표시");
+            Assert.Contains(marks, m => m.Memo == "실측 렉 순간 표시");
 
             // 다시 실행: 첫 실행 없이 홈, 최근 측정에 그 기록
             using (var app = AppDriver.LaunchWith(userData))

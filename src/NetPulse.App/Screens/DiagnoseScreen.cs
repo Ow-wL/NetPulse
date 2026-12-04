@@ -32,6 +32,13 @@ public sealed class DiagnoseScreen : Screen
     private readonly StackPanel siteResult = new() { Spacing = Space.S1 };
     private readonly GlassButton flush, folder;
     private readonly TextBlock toolsStatus;
+
+    /// <summary>도구 상태 글과 읽기 이름을 함께 바꾼다 (Fonts.Wrapped는 처음 글로 이름을 정해 둔다, M13 최종 게이트 뒤 GPT 검토)</summary>
+    private void SetToolsStatus(string text)
+    {
+        toolsStatus.Text = text;
+        AutomationProperties.SetName(toolsStatus, text);
+    }
     private readonly Grid lower = new() { ColumnSpacing = Space.S5, RowSpacing = Space.S5 };
     private long renderedVersion = -1;
     private string? renderedFolderKey;
@@ -109,7 +116,8 @@ public sealed class DiagnoseScreen : Screen
         var toolsStack = new StackPanel { Spacing = Space.S2 };
         toolsStack.Children.Add(Fonts.Wrapped("DNS 캐시 비우기만 시스템을 바꾸므로 확인을 묻습니다. 끝나면 빠른 진단을 다시 실행합니다.", Typography.Caption, Ui.Brushes.Muted));
         toolsStack.Children.Add(flush);
-        var settingsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S1 };
+        // 폭이 모자라면 다음 줄로 (M13 노트북 확인: '아주 크게'에서 가로 한 줄이 카드 밖으로 잘렸다)
+        var settingsRow = new ButtonWrap { HorizontalSpacing = Space.S1, VerticalSpacing = Space.S1 };
         settingsRow.Children.Add(network);
         settingsRow.Children.Add(wifi);
         settingsRow.Children.Add(proxy);
@@ -254,7 +262,7 @@ public sealed class DiagnoseScreen : Screen
     {
         var r = Context.Diagnosis.World.Actions.OpenSettings(page);
         lastAction = "settings:" + page;
-        toolsStatus.Text = r.Ok ? "" : "설정을 열지 못했습니다.";
+        SetToolsStatus(r.Ok ? "" : "설정을 열지 못했습니다.");
         Context.QueueDiag();
     }
 
@@ -263,7 +271,7 @@ public sealed class DiagnoseScreen : Screen
         if (folderTarget is null) return;
         var r = Context.Diagnosis.World.Actions.OpenFolder(folderTarget, AllowedRoots());
         lastAction = "folder:" + FolderKind(folderTarget);
-        toolsStatus.Text = r.Ok ? "" : $"폴더를 열지 못했습니다 ({DiagnosisTexts.Reason(r.Code)}).";
+        SetToolsStatus(r.Ok ? "" : $"폴더를 열지 못했습니다 ({DiagnosisTexts.Reason(r.Code)}).");
         Context.QueueDiag();
     }
 
@@ -339,8 +347,8 @@ public sealed class DiagnoseScreen : Screen
         RenderConclusion(d);
         RenderChecks(d);
         RenderSite(d);
-        if (folderTarget is null) toolsStatus.Text = "아직 기록이 없습니다.";
-        else if (toolsStatus.Text == "아직 기록이 없습니다.") toolsStatus.Text = "";
+        if (folderTarget is null) SetToolsStatus("아직 기록이 없습니다.");
+        else if (toolsStatus.Text == "아직 기록이 없습니다.") SetToolsStatus("");
         if (finished && d.Last is { } done)
         {
             var (head, _) = DiagnosisTexts.Head(done.Result.Main.Number);

@@ -41,7 +41,7 @@ public sealed class FirstRunScreen : Screen
         Children.Add(header);
 
         if (Context.Host.LoadStatus is ProfileLoadStatus.Unreadable or ProfileLoadStatus.UnknownVersion or ProfileLoadStatus.Invalid)
-            column.Children.Add(new Banner(Ui, "firstrun.unreadable", BannerKind.Warn, "저장된 측정 구성을 읽지 못해 따로 보관했습니다. 연결을 다시 확인해 새로 만듭니다."));
+            column.Children.Add(new Banner(Ui, "firstrun.unreadable", BannerKind.Warn, "저장된 측정 설정을 읽지 못해 따로 보관했습니다. 연결을 다시 확인해 새로 만듭니다."));
         (card, body) = ScreenParts.Card(Ui, "firstrun.detect", "연결 확인", null);
         column.Children.Add(card);
         column.Children.Add(notice);
@@ -91,8 +91,28 @@ public sealed class FirstRunScreen : Screen
 
     public override void Render(HostSnapshot snapshot) => RenderDetection();
 
+    /// <summary>숨김·닫기: 느림 안내 타이머를 멈춘다 (창이 닫힌 뒤 울리지 않게). 닫는 중이면 탐지도 취소한다 (G4 M13 8라운드).</summary>
+    /// <summary>창을 닫을 때 (숨김 상태와 무관하게 닫기 단계에서): 느림 타이머 정지, 탐지 취소 (G4 M13 9라운드).</summary>
+    public void StopForClose()
+    {
+        slowTimer.Stop();
+        detectCancel?.Cancel();
+    }
+
+    protected override void OnSuspend()
+    {
+        slowTimer.Stop();
+        if (Context.IsClosing()) detectCancel?.Cancel();
+    }
+
+    protected override void OnResume()
+    {
+        if (detecting && !slow) slowTimer.Start();
+    }
+
     private async void Detect()
     {
+        if (Context.IsClosing()) return;   // 닫는 중에는 새 탐지·타이머를 시작하지 않는다 (G4 M13 9라운드)
         detectCancel?.Cancel();
         detectCancel = new CancellationTokenSource();
         detecting = true;
@@ -111,6 +131,7 @@ public sealed class FirstRunScreen : Screen
             detecting = false;
             slowTimer.Stop();
         }
+        if (Context.IsClosing()) return;   // 창을 닫는 중에 끝난 탐지는 그리지 않는다 (G4 M13 8라운드)
         Context.Log.Write("detection", new { status = result.Status.ToString(), kind = result.Kind?.ToString(), targets = result.Proposal?.ActiveTargets.Count ?? 0 });
         RenderDetection();
         Context.QueueDiag();
@@ -165,7 +186,8 @@ public sealed class FirstRunScreen : Screen
         {
             string why = result.Status switch
             {
-                DetectionStatus.NoNetwork => "작동 중인 네트워크 연결이 없습니다. 케이블이나 Wi‑Fi 연결을 확인한 뒤 다시 확인하세요.",
+                // M13 설계 C2 (과제 시험 8): 무엇을 하면 되는지 순서대로 (인터넷 없이 따라 할 수 있게)
+                DetectionStatus.NoNetwork => "작동 중인 네트워크 연결이 없습니다. " + NetPulse.Core.Presentation.ResultGuide.Offline.Body + " 연결한 뒤 [다시 확인]을 누르세요.",
                 _ => result.Notice ?? "연결 정보를 읽지 못했습니다. 다시 확인하세요.",
             };
             stack.Children.Add(ScreenParts.Message(Ui, "firstrun.problem", Icons.Alert, Ui.Brushes.Warn, "측정 대상을 정하지 못했습니다", why));
@@ -183,9 +205,11 @@ public sealed class FirstRunScreen : Screen
         var externals = proposal.ActiveTargets.Where(t => t.Role == TargetRole.External).ToArray();
         stack.Children.Add(Row("firstrun.external", "외부 대상", externals.Length == 0 ? "없음" : string.Join(", ", externals.Select(t => t.Name))));
         if (Context.Host.CurrentProfile is { } savedProfile)
-            stack.Children.Add(Row("firstrun.saved", "측정 구성", $"저장한 측정 구성 \"{savedProfile.Name}\" · 측정 시간 {NetPulse.Core.Presentation.TimelineModel.Seconds((long)savedProfile.Duration.TotalMilliseconds)}"));
+            stack.Children.Add(Row("firstrun.saved", "측정 설정", $"저장한 측정 설정 \"{savedProfile.Name}\" · 측정 시간 {NetPulse.Core.Presentation.TimelineModel.Seconds((long)savedProfile.Duration.TotalMilliseconds)}"));
         durationRow.Visibility = Context.Host.CurrentProfile is null ? Visibility.Visible : Visibility.Collapsed;
         body.Set(stack, "normal");
+        // 초기 가이드 (M13 설계 E): 제안이 보인 뒤, [이대로 측정 시작]을 누르기 전에 한 번
+        FirstGuide.ShowIfNeeded(Context, startButton);
         var notes = new StackPanel { Spacing = Space.S2 };
         if (result.Virtual == Tristate.Yes)
             notes.Children.Add(new Banner(Ui, "firstrun.virtual", BannerKind.Warn, "VPN이나 가상 어댑터를 통해 연결된 것 같습니다. 측정 결과가 실제 회선과 다를 수 있습니다."));
@@ -237,7 +261,7 @@ public sealed class FirstRunScreen : Screen
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            Context.Toasts.Show(ToastKind.Error, "측정 구성을 저장하지 못했습니다", ex.Message);
+            Context.Toasts.Show(ToastKind.Error, "측정 설정을 저장하지 못했습니다", ex.Message);
             startButton.IsEnabled = true;
             return;
         }

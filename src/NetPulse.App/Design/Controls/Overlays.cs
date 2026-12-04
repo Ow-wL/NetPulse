@@ -11,6 +11,9 @@ namespace NetPulse.App.Design.Controls;
 
 public enum ToastKind { Info, Success, Warning, Error }
 
+/// <summary>알림 안의 단추 (M13 설계 U4 3절: 업데이트 알림). 누르면 알림을 닫고 <see cref="Act"/>를 부른다.</summary>
+public sealed record ToastAction(string AutomationId, string Label, Action Act);
+
 /// <summary>대화상자에서 고른 것 (세 번째 단추가 있는 대화상자, M9 처음 숨김 안내).</summary>
 public enum DialogChoice { Cancel, Confirm, Alternate }
 
@@ -47,7 +50,7 @@ public sealed class ToastHost : StackPanel
     }
 
     private bool held;
-    private readonly List<(ToastKind Kind, string Title, string Body, bool AutoClose)> waiting = [];
+    private readonly List<(ToastKind Kind, string Title, string Body, bool AutoClose, IReadOnlyList<ToastAction>? Actions)> waiting = [];
 
     /// <summary>
     /// 창 숨김 (M9 설계 A1): 보이는 알림을 치우고, 숨긴 동안 오는 알림은 요소·모션·타이머를 만들지 않고 쌓아 둔다 (G4 M9 3라운드 b1:
@@ -66,12 +69,14 @@ public sealed class ToastHost : StackPanel
         held = false;
         var list = waiting.TakeLast(3).ToArray();
         waiting.Clear();
-        foreach (var w in list) Show(w.Kind, w.Title, w.Body, w.AutoClose);
+        foreach (var w in list) Show(w.Kind, w.Title, w.Body, w.AutoClose, w.Actions);
     }
 
-    public void Show(ToastKind kind, string title, string body, bool autoClose = true)
+    /// <param name="actions">알림 안의 단추 (없으면 닫기만). 단추가 있는 알림은 저절로 닫히지 않는다.</param>
+    public void Show(ToastKind kind, string title, string body, bool autoClose = true, IReadOnlyList<ToastAction>? actions = null)
     {
-        if (held) { waiting.Add((kind, title, body, autoClose)); return; }
+        if (actions is { Count: > 0 }) autoClose = false;
+        if (held) { waiting.Add((kind, title, body, autoClose, actions)); return; }
         var id = "toast." + kind.ToString().ToLowerInvariant() + "." + sequence++;
         var (icon, brush) = kind switch
         {
@@ -89,6 +94,18 @@ public sealed class ToastHost : StackPanel
         var texts = new StackPanel { Spacing = Space.S1 };
         texts.Children.Add(Fonts.Text(title, Typography.Label, ui.Brushes.Ink));
         texts.Children.Add(Fonts.Wrapped(body, Typography.Body, ui.Brushes.Ink));
+        if (actions is { Count: > 0 })
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S2, Margin = new Thickness(0, Space.S2, 0, 0) };
+            for (int k = 0; k < actions.Count; k++)
+            {
+                var a = actions[k];
+                var b = new GlassButton(ui, k == 0 ? ButtonKind.Primary : ButtonKind.Secondary, a.AutomationId, a.Label);
+                b.Click += (_, _) => { Remove(toast); a.Act(); };
+                row.Children.Add(b);
+            }
+            texts.Children.Add(row);
+        }
         Grid.SetColumn(texts, 1);
         grid.Children.Add(texts);
         var close = new GlassButton(ui, ButtonKind.Icon, id + ".close", "알림 닫기", Icons.Cross);

@@ -17,8 +17,13 @@ public interface IAppWorld
     /// <summary>앱 벽시계 (화면의 "지금"). 측정 시계와 다르다 (측정마다 새로 만든다).</summary>
     DateTimeOffset Now { get; }
 
-    /// <summary>기록을 찾을 위치 (기본, 옛 위치들, 대체). 앞 위치가 정본 (M9 설계 B3 [1-7]).</summary>
+    /// <summary>기록을 찾을 위치 (기본, 옛 위치들, 대체, 읽기 전용 위치). 앞 위치가 정본 (M9 설계 B3 [1-7], M13 A1-8).</summary>
     IReadOnlyList<string> RecordPaths { get; }
+
+    /// <summary>
+    /// 이전 이름(NetPulse)의 기록 위치 (M13 설계 A1-8). 목록·열기·비교·내보내기만 한다. 메모·옮기기·복구·정리·기록 폴더 지정은 막는다.
+    /// </summary>
+    IReadOnlyList<string> ReadOnlyRecordPaths { get; }
 
     /// <summary>기본 위치 (사용자 폴더의 records).</summary>
     string DefaultRecordFolder { get; }
@@ -33,6 +38,11 @@ public interface IAppWorld
     /// 기본 위치(null이면 기본)와 옛 위치들을 바꾼다 (M9 설계 B3). 측정 중에는 부르지 않는다 (다음 측정부터 새 위치에 쓴다).
     /// </summary>
     void SetRecordFolders(string? folder, IReadOnlyList<string> extra);
+
+    /// <summary>읽기 전용 위치를 정한다 (시작 때 한 번, 설정의 legacyFolders).</summary>
+    /// <param name="folders">쓰기를 막을 이전 이름의 위치 전체 (<see cref="ReadOnlyRecordPaths"/>)</param>
+    /// <param name="listed">그중 기록 목록에 따로 더할 위치 (다른 위치와 실제 경로가 같은 것은 뺀다, G4 M13 3라운드 차단 2). 없으면 전체</param>
+    void SetReadOnlyRecordFolders(IReadOnlyList<string> folders, IReadOnlyList<string>? listed = null);
 
     Task<DetectionResult> DetectAsync(CancellationToken cancellationToken);
 
@@ -59,7 +69,7 @@ public sealed class DemoAppWorld : IAppWorld
         this.rules = rules;
         defaultFolder = Path.Combine(userData, "records");
         primary = new DiskRecordRoot(defaultFolder, "primary");
-        fallback = new DiskRecordRoot(fallbackPath ?? Path.Combine(Path.GetTempPath(), "NetPulse", "demo-records"), "fallback");
+        fallback = new DiskRecordRoot(fallbackPath ?? Path.Combine(Path.GetTempPath(), Product.FolderName, "demo-records"), "fallback");
     }
 
     public string DefaultRecordFolder => defaultFolder;
@@ -72,6 +82,16 @@ public sealed class DemoAppWorld : IAppWorld
         extra = [.. extraFolders];
     }
 
+    private volatile IReadOnlyList<string> readOnly = [];
+    public IReadOnlyList<string> ReadOnlyRecordPaths => readOnly;
+    public void SetReadOnlyRecordFolders(IReadOnlyList<string> folders, IReadOnlyList<string>? listed = null)
+    {
+        readOnly = [.. folders];
+        readOnlyListed = [.. listed ?? folders];
+    }
+
+    private volatile IReadOnlyList<string> readOnlyListed = [];
+
     public DemoWorld World => world;
 
     private DiagnosisWorld? diagnostics;
@@ -79,7 +99,7 @@ public sealed class DemoAppWorld : IAppWorld
         DemoDiagnosticProbes.Settings(world.Scenario), new DemoSystemActions(world.Scenario));
     public string Kind => "demo:" + world.Scenario.Name;
     public DateTimeOffset Now => world.TimeBase.Now;
-    public IReadOnlyList<string> RecordPaths => [primary.Path!, .. extra, fallback.Path!];
+    public IReadOnlyList<string> RecordPaths => [primary.Path!, .. extra, fallback.Path!, .. readOnlyListed];
 
     public Task<DetectionResult> DetectAsync(CancellationToken cancellationToken) => world.DetectAsync(cancellationToken);
 

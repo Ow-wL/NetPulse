@@ -48,10 +48,28 @@ public static class StatsCalculator
         // 공백이 "직전 회차 a 뒤"에 있으면 a와 그 다음 회차 사이에서 구간을 끊는다
         var breakAfter = new HashSet<long>(gaps.Where(g => g.LastRoundBefore is not null).Select(g => g.LastRoundBefore!.Value));
         int gapRounds = ordered.Count(r => r.Gap);
-        int incomplete = ordered.Count(r => !r.Gap && (activeTargets.Any(t => r.Results.All(x => x.TargetId != t)) || r.Results.Any(x => x.Outcome == ProbeOutcome.Error)));
+        int incomplete = 0;
+        foreach (var r in ordered)
+            if (!r.Gap && IsIncomplete(r, activeTargets)) incomplete++;
         long skipped = ordered.Sum(r => r.Skipped);
         var per = activeTargets.Select(t => ForTarget(t, ordered, breakAfter)).ToArray();
         return new MeasurementStats(ordered.Count(r => !r.Gap), skipped, gapRounds, incomplete, per);
+    }
+
+    // 회차마다 람다·LINQ를 만들지 않게 직접 훑는다 (M13 노트북 bench: 최악 기록 통계 하나에 53 MB). 판정은 예전과 같다
+    private static bool IsIncomplete(RoundData r, IReadOnlyList<string> activeTargets)
+    {
+        foreach (var t in activeTargets)
+            if (Find(r.Results, t) is null) return true;
+        foreach (var x in r.Results)
+            if (x.Outcome == ProbeOutcome.Error) return true;
+        return false;
+    }
+
+    private static TargetResult? Find(IReadOnlyList<TargetResult> results, string id)
+    {
+        foreach (var x in results) if (x.TargetId == id) return x;
+        return null;
     }
 
     private static TargetStats ForTarget(string id, RoundData[] rounds, HashSet<long> breakAfter)
@@ -97,7 +115,7 @@ public static class StatsCalculator
                 successChainIntact = false;
                 continue;
             }
-            var res = r.Results.FirstOrDefault(x => x.TargetId == id);
+            var res = Find(r.Results, id);
             if (res is null)
             {
                 CloseRun(null);

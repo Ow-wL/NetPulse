@@ -36,7 +36,7 @@ public static class FrameBudget
     /// <summary>나눠 그리기(M8 리포트 미리 보기)가 한 프레임에 쓰는 시간</summary>
     public static readonly TimeSpan PieceSlice = TimeSpan.FromMilliseconds(3);
     /// <summary>리포트 미리 보기의 표를 이만큼 줄씩 나눠 붙인다 (M8 bench)</summary>
-    public const int ReportRowsPerPiece = 10;
+    public const int ReportRowsPerPiece = 5;   // M13 노트북 low bench: 10줄 조각 하나 뒤 프레임이 42~60 ms로 이어졌다 (조각 6~10 ms + 측정 밖 30~45 ms)
 
     /// <summary>"멈칫"으로 세는 간격 (ms)</summary>
     public const double Hitch = 33;
@@ -116,4 +116,8 @@ public static class BenchTokens
     public const int RecordsReenterCount = 6;
     // 리포트 bench (M8 설계 5절): 미리 보기 스크롤 단계 수
     public const int ReportScrollSteps = 8;
+    // M13 노트북 성능 진단: 그리기 부분 시작·끝 기록 상한, 긴 간격마다 남길 부분 수·긴 간격 수 상한
+    public const int ProfileEventLimit = 20_000;
+    public const int LongFramePartLimit = 6;
+    public const int LongFrameLimit = 40;
 }

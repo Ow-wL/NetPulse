@@ -7,9 +7,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <Company>NetPulse</Company>
-    <Product>NetPulse</Product>
-    <Version>1.0.0</Version>
+    <Company>ClutchLink</Company>
+    <Product>ClutchLink</Product>
+    <Version>1.1.0</Version>
     <Copyright>Copyright (c) 2026 Ow-wL</Copyright>
   </PropertyGroup>
   <!-- 배포(Release)는 로컬에서도 CI처럼 소스 경로를 정규화하고(/_/) 디버그 정보를 넣지 않는다 (M10 설계 B4).

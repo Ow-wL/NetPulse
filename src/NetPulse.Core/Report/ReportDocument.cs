@@ -2,7 +2,7 @@ namespace NetPulse.Core.Report;
 
 /// <summary>
 /// 글 조각의 출처 (M8 설계 3.3 안전망). 생성 문구는 앱이 정한 글과 기록에서 나온 숫자·시각(식별 정보 아님),
-/// 기록은 기록의 글 필드(대상 이름·주소·사업자·어댑터 별칭·측정 ID), 메모는 사용자가 적은 증상 메모.
+/// 기록은 기록의 글 필드(대상 이름·주소·사업자·어댑터 별칭·측정 ID), 메모는 사용자가 적은 렉 순간 메모.
 /// </summary>
 public enum TextOrigin { Generated, Record, Memo }
 

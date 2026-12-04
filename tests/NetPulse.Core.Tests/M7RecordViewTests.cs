@@ -115,7 +115,7 @@ public sealed class M7RecordViewTests
         var rec = Record(Build(Ok(80), Ok(40) + Lost(3) + Ok(37), Ok(40) + Lost(3) + Ok(37)), events);
         var a = Analyze(rec);
         var d = EpisodeDetail.For(rec, a, Assert.Single(a.Episodes));
-        Assert.Single(d.Marks);   // 화면에는 겹친 증상 표시가 있다
+        Assert.Single(d.Marks);   // 화면에는 겹친 렉 순간 표시가 있다
         var text = RecordView.Copy(rec.Header!, d);
         // "공유기"는 '가능성이 높은 곳' 문구의 일반 단어라 이름 검사는 사용자 이름에만 있는 글로 한다
         foreach (var forbidden in new[] { "192.0.2", "198.51.100", "203.0.113", "내 라우터", "집 회선", "B 서버", "Ethernet", "회의 중", "A사", "B사" })
@@ -149,7 +149,7 @@ public sealed class M7RecordViewTests
             RecordView.DamageNotices(Record(rounds, damage: new DamageCounts(0, 0, 0, 0, 0, 0, 0, 0, 2)), 0));
         Assert.Equal(["이 측정의 회차 3줄을 읽지 못해 그 회차는 관측하지 못한 것으로 셉니다."],
             RecordView.DamageNotices(Record(rounds, damage: new DamageCounts(3, 0, 0, 0, 0, 0, 0, 0, 0)), 0));
-        Assert.Equal(["증상 표시·메모 1줄을 읽지 못했습니다."], RecordView.DamageNotices(Record(rounds), 1));
+        Assert.Equal(["렉 순간 표시·메모 1줄을 읽지 못했습니다."], RecordView.DamageNotices(Record(rounds), 1));
     }
 
     [Fact]

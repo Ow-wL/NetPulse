@@ -259,7 +259,13 @@ public static class QuickDiagnosis
         var rules = new List<(int N, bool Match, Func<Conclusion> Make)>
         {
             (1, Is(CheckId.Link, CheckJudgment.Fail), () => new(1, "네트워크 어댑터 연결(케이블·Wi‑Fi)이 지금 끊겨 있습니다.",
-                ["케이블이 꽂혀 있는지, 포트 불빛이 켜져 있는지 확인하세요.", "다른 포트나 케이블로 바꿔 보세요.", "Windows 설정에서 어댑터를 껐다가 다시 켜 보세요."])),
+                [
+                    // M13 설계 C2 (과제 시험 8): Wi‑Fi를 끈 경우에 무엇을 할지 몰랐다 → Wi‑Fi·비행기 모드부터, 다른 기기로 범위 가리기
+                    "작업 표시줄 오른쪽의 네트워크 아이콘에서 Wi‑Fi가 켜져 있고 비행기 모드가 꺼져 있는지 확인하세요.",
+                    "랜선이면 PC와 공유기 양쪽에 꽂혀 있는지, 포트 불빛이 켜져 있는지 확인하세요. 다른 포트나 케이블로 바꿔 봐도 됩니다.",
+                    "휴대폰 같은 다른 기기도 같은 공유기에서 인터넷이 안 되는지 보세요. 다른 기기는 되면 이 PC의 연결 쪽부터 봅니다.",
+                    "그래도 안 되면 Windows 설정에서 네트워크 어댑터를 껐다가 다시 켜 보세요.",
+                ])),
             (2, Is(CheckId.Https, CheckJudgment.Normal, CheckJudgment.Check) && Is(CheckId.Tcp, CheckJudgment.Fail), () => new(2,
                 "웹 응답은 확인됐지만 IPv4 직접 연결은 되지 않습니다" + Partly(tcp) + ".", ["IPv6, 프록시, VPN을 쓰고 있는지 확인하세요."])),
             (3, Is(CheckId.Tcp, CheckJudgment.Normal, CheckJudgment.Check) && Is(CheckId.Dns, CheckJudgment.Fail), () => new(3,
@@ -337,7 +343,7 @@ public static class QuickDiagnosis
     public static string CopyText(DiagnosisResult r)
     {
         var sb = new StringBuilder();
-        sb.Append("NetPulse 빠른 진단 ").AppendLine(r.StartedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        sb.Append(Product.Name + " 빠른 진단 ").AppendLine(r.StartedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         foreach (var c in r.Checks)
         {
             sb.Append("- ").Append(CheckName(c.Id)).Append(": ").Append(JudgmentName(c.Judgment));

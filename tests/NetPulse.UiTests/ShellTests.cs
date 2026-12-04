@@ -9,7 +9,7 @@ public sealed class ShellTests
     public void DemoOpensFirstRunWithoutMeasuringAndClosesCleanly()
     {
         using var app = AppDriver.Launch("--demo", "steady");
-        Assert.Equal("NetPulse", app.Window.Current.Name);
+        Assert.Equal(NetPulse.Core.Product.Name, app.Window.Current.Name);
         var d = app.WaitDiag(x => x, x => M5Fixtures.Str(x, "screen") == "firstrun", "첫 실행 안내");
         Assert.Equal("NoProfile", M5Fixtures.Str(d, "host"));     // 측정을 시작하지 않고 뜬다 (M5 설계 4.1)
         Assert.Equal(0, d.GetProperty("rounds").GetInt32());

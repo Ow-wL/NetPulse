@@ -32,7 +32,7 @@ public sealed record TimelineFigure(
 
     public static readonly string[] LegendLabels =
     [
-        "인터넷 지연 (응답한 외부 대상의 중앙값)", "로컬 대상 지연", "외부 대상 모두 응답 없음", "일부 대상 응답 없음", "링크 끊김 관측", "관측 공백", "증상 표시",
+        "인터넷 지연 (응답한 외부 대상의 중앙값)", "로컬 대상 지연", "외부 대상 모두 응답 없음", "일부 대상 응답 없음", "링크 끊김 관측", "관측 공백", "렉 순간 표시",
     ];
 
     /// <summary>
@@ -166,7 +166,7 @@ public sealed record TimelineFigure(
         int external = allBands.Count(b => b.Kind == BandKind.ExternalNone), partial = allBands.Count(b => b.Kind == BandKind.PartialNone),
             gaps = allBands.Count(b => b.Kind == BandKind.Gap);
         string description = $"측정 전체 기간의 지연과 응답 없음. 외부 대상 모두 응답 없음 {external}번, 일부 대상 응답 없음 {partial}번, "
-            + $"링크 끊김 관측 {downs.Count}번, 증상 표시 {marks.Count}개, 관측 공백 {gaps}번. 띠는 실제 끊김의 시작·끝이 아니라 응답 없음이 관측된 회차 칸입니다.";
+            + $"링크 끊김 관측 {downs.Count}번, 렉 순간 표시 {marks.Count}개, 관측 공백 {gaps}번. 띠는 실제 끊김의 시작·끝이 아니라 응답 없음이 관측된 회차 칸입니다.";
 
         // Wi‑Fi 신호 (M12 설계 C): 품질 선은 열의 최솟값 (약해진 순간이 사라지지 않게), 어댑터 바뀜은 열
         var s = frame.Signal;
@@ -282,7 +282,7 @@ public static class TimelineSvg
             sb.Append("<line class=\"signal-change\" x1=\"").Append(N(TimelineFigure.X(c))).Append("\" y1=\"").Append(TimelineFigure.PlotTop).Append("\" x2=\"")
                 .Append(N(TimelineFigure.X(c))).Append("\" y2=\"").Append(TimelineFigure.PlotTop + 10).Append("\" stroke=\"").Append(p.Signal).Append("\" stroke-width=\"3\" />");
 
-        // 증상 표시
+        // 렉 순간 표시
         foreach (var m in f.Marks)
         {
             double x = TimelineFigure.X(m.Column);

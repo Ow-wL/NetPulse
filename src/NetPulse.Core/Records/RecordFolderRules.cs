@@ -8,7 +8,9 @@ public enum MoveKind { New, Retry, Default }
 /// <summary>앱이 아는 위치 (모두 전체 경로).</summary>
 /// <param name="Current">지금 기본 위치 (설정 folder 또는 기본)</param>
 /// <param name="Default">기본 위치 (사용자 폴더의 records)</param>
-public sealed record KnownLocations(string Current, IReadOnlyList<string> Extra, string Fallback, string UserData, string Default);
+/// <param name="ReadOnly">이전 이름의 기록 위치 (M13 설계 A1-8): 같음·안·품음 모두 목적지로 쓰지 않는다</param>
+public sealed record KnownLocations(string Current, IReadOnlyList<string> Extra, string Fallback, string UserData, string Default,
+    IReadOnlyList<string>? ReadOnly = null);
 
 /// <summary>
 /// 기록 저장 위치 검사와 경로 표시 (M9 설계 B3 [1-9], B2·C1 [1-13]).
@@ -47,6 +49,8 @@ public static partial class RecordFolderRules
             if (kind == MoveKind.Default && Same(x, def)) continue;   // 기본 위치가 옛 위치로 남아 있으면 목적지가 된다
             others.Add((x, "옛 기록 위치"));
         }
+        // 이전 이름(NetPulse)의 기록 위치는 어떤 종류의 목적지도 될 수 없다 (M13 A1-8: 옛 앱과 같은 폴더에 동시에 쓰지 않게)
+        foreach (var r in known.ReadOnly ?? []) others.Add((R(r), ReadOnlyName));
         foreach (var (p, name) in others)
         {
             if (p.Length == 0) continue;
@@ -76,7 +80,7 @@ public static partial class RecordFolderRules
 
     private static bool Writable(string folder)
     {
-        var probe = Path.Combine(folder, ".netpulse-write-" + Guid.NewGuid().ToString("N")[..8]);
+        var probe = Path.Combine(folder, Product.FilePrefix + "write-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
             File.WriteAllText(probe, "");
@@ -92,6 +96,48 @@ public static partial class RecordFolderRules
     /// 짧은 이름·정션은 부르는 쪽이 실제 경로(resolve)로 푼 뒤 비교한다.
     /// </summary>
     public static bool Same(string a, string b) => string.Equals(Trim(SafeFull(a)), Trim(SafeFull(b)), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>읽기 전용 위치의 화면 이름 (받침 없이 끝난다: "~와 같은 폴더").</summary>
+    public static readonly string ReadOnlyName = Product.LegacyName + "가 쓰던 기록 위치";
+
+    /// <summary>
+    /// <paramref name="path"/>가 <paramref name="roots"/> 중 하나와 같거나 그 안인가 (M13 A1-8 읽기 전용 검사). 표기가 달라도(짧은 이름·정션)
+    /// <paramref name="resolve"/>가 풀어 준 실제 경로로 한 번 더 본다. 경로가 아직 없으면 가장 가까운 있는 위 폴더를 푼다.
+    /// </summary>
+    public static bool UnderAny(string path, IEnumerable<string> roots, Func<string, string?>? resolve = null)
+    {
+        var list = roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToArray();
+        if (list.Length == 0 || string.IsNullOrWhiteSpace(path)) return false;
+        if (list.Any(r => Same(path, r) || Inside(path, r))) return true;
+        if (resolve is null) return false;
+        string real = Resolved(path, resolve);
+        return list.Any(r => { var rr = Resolved(r, resolve); return Same(real, rr) || Inside(real, rr); });
+    }
+
+    /// <summary>
+    /// <paramref name="path"/>가 <paramref name="roots"/> 중 하나와 같거나 그 안이거나, 그 위치를 안에 품는가 (G4 M13 5라운드: 통째로 옮기거나 지울 폴더의 검사).
+    /// </summary>
+    public static bool Overlaps(string path, IEnumerable<string> roots, Func<string, string?>? resolve = null)
+    {
+        var list = roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToArray();
+        return UnderAny(path, list, resolve) || list.Any(r => UnderAny(r, [path], resolve));
+    }
+
+    /// <summary>있는 가장 가까운 위 폴더까지 풀고 나머지를 붙인다.</summary>
+    private static string Resolved(string path, Func<string, string?> resolve)
+    {
+        string full = Trim(SafeFull(path));
+        string rest = "";
+        string? cur = full;
+        while (cur is not null)
+        {
+            if (Directory.Exists(cur) && resolve(cur) is { } real) return rest.Length == 0 ? Trim(real) : Path.Combine(Trim(real), rest);
+            var name = Path.GetFileName(cur);
+            rest = rest.Length == 0 ? name : Path.Combine(name, rest);
+            cur = Path.GetDirectoryName(cur);
+        }
+        return full;
+    }
 
     /// <summary><paramref name="child"/>가 <paramref name="parent"/>의 아래인가 (경로 구성요소 경계).</summary>
     public static bool Inside(string child, string parent)

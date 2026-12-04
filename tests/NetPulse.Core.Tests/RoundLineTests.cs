@@ -30,4 +30,21 @@ public sealed class RoundLineTests
         Assert.Equal(1.5, r.Results[0].RttMs);
         Assert.Equal("x", r.Results[1].Error);
     }
+
+    // M13 할당 줄이기 (GPT 검토): 속성 이름 중복을 문자열 없이 가리는 길과 예전 길이 같은 판정을 내는지
+    [Theory]
+    [InlineData("{\"id\":\"m\",\"\\u0069d\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"results\":[]}", RecordSchema.LineProblem.Malformed)]   // 이스케이프한 같은 이름(id)
+    [InlineData("{\"id\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"x\":1,\"x\":2,\"results\":[]}", RecordSchema.LineProblem.Malformed)]   // 모르는 이름이 둘
+    [InlineData("{\"id\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"results\":[{\"t\":\"a\",\"\\u0074\":\"a\",\"s\":\"lost\"}]}", RecordSchema.LineProblem.Malformed)]   // 결과의 이스케이프한 같은 이름(t)
+    [InlineData("{\"id\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"results\":[{\"t\":\"a\",\"s\":\"lost\"},{\"t\":\"a\",\"s\":\"lost\"}]}", RecordSchema.LineProblem.BadCombination)]   // 같은 대상 결과 둘
+    [InlineData("{\"id\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"results\":[{\"t\":\"a\",\"s\":\"lost\"},{\"t\":\"a\",\"s\":\"lost\"},{\"t\":\"z\",\"s\":\"lost\"}]}", RecordSchema.LineProblem.UnknownTarget)]   // 같은 대상 둘 뒤에 모르는 대상
+    public void NameAndTargetChecksKeepTheirVerdicts(string line, RecordSchema.LineProblem expected) =>
+        Assert.Equal(expected, RecordSchema.ParseRound(line, "m", Targets).Problem);
+
+    [Theory]
+    [InlineData("{\"id\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"x\":1,\"results\":[{\"t\":\"a\",\"s\":\"lost\",\"y\":2}]}")]   // 모르는 이름 하나씩은 무시
+    [InlineData("{\"id\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"ID\":\"m\",\"results\":[]}")]   // 대소문자가 다른 이름은 다른 이름
+    [InlineData("{\"\\u0069d\":\"m\",\"r\":1,\"due\":0,\"at\":0,\"wall\":\"2026-11-15T00:00:00+09:00\",\"results\":[{\"\\u0074\":\"a\",\"s\":\"lost\"}]}")]   // 이스케이프한 이름 하나는 그 이름
+    public void UnknownOrEscapedSingleNamesStillRead(string line) =>
+        Assert.Equal(RecordSchema.LineProblem.None, RecordSchema.ParseRound(line, "m", Targets).Problem);
 }

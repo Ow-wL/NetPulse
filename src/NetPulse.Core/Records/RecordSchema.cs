@@ -185,7 +185,7 @@ public static class RecordSchema
                     if (!consistent) return (null, LineProblem.BadCombination);
                     results[count++] = new TargetResult(t, outcome, ms, e);
                 }
-                if (r < 0 || skipped < 0 || results.GroupBy(x => x.TargetId).Any(gr => gr.Count() > 1)) return (null, LineProblem.BadCombination);
+                if (r < 0 || skipped < 0 || HasDuplicateTarget(results)) return (null, LineProblem.BadCombination);
                 if (end is long e2 && e2 < at) return (null, LineProblem.BadCombination);   // 끝이 시작보다 이름
                 return (new RoundData(r, due, at, wall, skipped, gap, results, end), LineProblem.None);
             }
@@ -220,7 +220,37 @@ public static class RecordSchema
     private static long Num(JsonElement o, string name) =>
         Opt(o, name) is { } v ? v.GetInt64() : throw new InvalidOperationException(name);
 
+    /// <summary>같은 대상의 결과가 둘인가 (대상 이름은 대상 목록의 문자열이다). 줄마다 GroupBy를 만들지 않는다.</summary>
+    private static bool HasDuplicateTarget(TargetResult[] results)
+    {
+        for (int a = 0; a < results.Length; a++)
+            for (int b = a + 1; b < results.Length; b++)
+                if (results[a].TargetId == results[b].TargetId) return true;
+        return false;
+    }
+
+    // 회차 줄·결과에 쓰는 속성 이름 (RoundLine과 같다). 이 이름들은 문자열을 만들지 않고 NameEquals로 가린다
+    private static readonly string[] RoundNames = ["id", "r", "due", "at", "wall", "skipped", "gap", "end", "results", "t", "s", "ms", "e"];
+
+    /// <summary>
+    /// 같은 이름 속성이 있는가. 아는 이름만 있으면 문자열을 만들지 않고 가린다 (M13 노트북 bench: 4만 줄 × 대상마다 속성 이름 문자열이
+    /// 최악 기록 읽기 할당의 큰 몫). 모르는 이름이 하나라도 있으면 예전처럼 이름을 꺼내 비교한다. 이름 비교는 둘 다 이스케이프를 푼 값이다.
+    /// </summary>
     private static bool HasDuplicateNames(JsonElement o)
+    {
+        int seen = 0;
+        foreach (var p in o.EnumerateObject())
+        {
+            int k = -1;
+            for (int i = 0; i < RoundNames.Length; i++) if (p.NameEquals(RoundNames[i])) { k = i; break; }
+            if (k < 0) return HasDuplicateNamesByText(o);
+            if ((seen & (1 << k)) != 0) return true;
+            seen |= 1 << k;
+        }
+        return false;
+    }
+
+    private static bool HasDuplicateNamesByText(JsonElement o)
     {
         // 속성이 몇 개뿐이라 단순 비교로 충분하다
         int count = 0;

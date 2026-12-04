@@ -37,6 +37,15 @@ public sealed record StartupOptions
     public string? OpenRecord { get; init; }
     /// <summary>리포트 내보내기를 대화상자 없이 이 폴더로 (시험, M8 설계 2절). 같은 이름이 있으면 바꾼다 (대화상자의 덮어쓰기 확인과 같음).</summary>
     public string? ReportOut { get; init; }
+    /// <summary>
+    /// 시험 전용 (M13 설계 A1): 이 폴더를 이전 이름(NetPulse)의 사용자 폴더로 보고 이관한다. 데모 + 명시한 사용자 폴더에서만
+    /// (실제 기본 프로필의 이관은 인수 없이 기본 폴더끼리만 한다).
+    /// </summary>
+    public string? LegacyData { get; init; }
+    /// <summary>시험 전용 (M13 설계 F): 도움말 단추가 브라우저를 띄우지 않고 무엇을 열려 했는지만 남긴다. 데모 + 명시한 사용자 폴더에서만.</summary>
+    public bool HelpDryRun { get; init; }
+    /// <summary>시험 전용 (M13 설계 F): 도움말 파일이 없는 것처럼 (exe만 옮긴 경우). 데모 + 명시한 사용자 폴더에서만.</summary>
+    public bool HelpMissing { get; init; }
     /// <summary>시험 주입 (M8 설계 3.7·4.2): write·move(파일 쓰기 실패), leak(안전망 걸림), slow(내보내기 늦춤).</summary>
     public string? ReportFail { get; init; }
     /// <summary>측정 시작 직전에 멈춘다 (시작 중 화면)</summary>
@@ -82,6 +91,29 @@ public sealed record StartupOptions
     public bool Showcase { get; init; }
     /// <summary>이번 실행에만 쓰는 설정 덮어쓰기 (저장하지 않음)</summary>
     public ThemePreference? Theme { get; init; }
+
+    /// <summary>이번 실행만의 앱 글자 크기 (M13 설계 D, 시험 매트릭스). 저장하지 않는다. 사용 조건 창에도 적용된다.</summary>
+    public TextSize? TextSize { get; init; }
+
+    /// <summary>
+    /// 초기 가이드를 이번 실행에서 띄울지 (M13 설계 E): on이면 본 적이 있어도, off면 안 본 적이 있어도. 저장하지 않는다.
+    /// UI 시험은 기존 장면이 가이드에 가리지 않게 off로 띄우고, 가이드 시험만 on 또는 인수 없이 띄운다.
+    /// </summary>
+    public bool? Guide { get; init; }
+
+    /// <summary>
+    /// 업데이트 확인 (M13 설계 U4 5절): off면 이번 실행은 접속하지 않고 동의도 묻지 않는다 (저장된 동의는 바꾸지 않음). UI 시험 기본은 off.
+    /// on은 아무것도 바꾸지 않는다 (저장된 동의를 따른다).
+    /// </summary>
+    public bool? Update { get; init; }
+
+    /// <summary>
+    /// 시험 전용 (설계 U4 5절): GitHub 대신 이 폴더의 <c>latest.json</c>·자산 파일을 읽는다. 시험 주입 조건에서만 받고, 켜지면 설치기 실행은 늘 모의 실행이다.
+    /// </summary>
+    public string? UpdateFeed { get; init; }
+
+    /// <summary>시험 전용 (설계 U4 4절 2): 설치판·포터블 판별을 이 값으로 (installed|portable). <c>--update-feed</c>와 함께만.</summary>
+    public bool? UpdateInstalled { get; init; }
     public bool? Aurora { get; init; }
     public bool Problem { get; init; }
     public string? Section { get; init; }
@@ -133,6 +165,9 @@ public sealed record StartupOptions
                 "--hold-list" => o with { HoldList = true },
                 "--open-record" => o with { OpenRecord = Next() },
                 "--report-out" => o with { ReportOut = Next() },
+                "--legacy-data" => o with { LegacyData = Next() },
+                "--help-dry-run" => o with { HelpDryRun = true },
+                "--help-missing" => o with { HelpMissing = true },
                 "--report-fail" => o with { ReportFail = Next() is "write" or "move" or "leak" or "slow" or "hold" or "hold-long" ? args[i] : throw new ArgumentException("write, move, leak, slow, hold, hold-long 중 하나") },
                 "--hold-start" => o with { HoldStart = true },
                 "--demo-mark" => o with { DemoMark = long.Parse(Next(), CultureInfo.InvariantCulture) },
@@ -142,6 +177,11 @@ public sealed record StartupOptions
                 "--close-to-tray" => o with { CloseToTray = OnOff(Next()) },
                 "--pick-folder" => o with { PickFolder = Next() },
                 "--move-fail" => o with { MoveFail = Next() is var mf && (mf == "cross" || mf == "hold" || mf == "hold-long" || mf.StartsWith("copy:", StringComparison.Ordinal) || mf.StartsWith("delete:", StringComparison.Ordinal) || mf.StartsWith("kill-after:", StringComparison.Ordinal)) ? mf : throw new ArgumentException("copy:<id>, delete:<id>, kill-after:<n>, cross 중 하나") },
+                "--guide" => o with { Guide = OnOff(Next()) },
+                "--update" => o with { Update = OnOff(Next()) },
+                "--update-feed" => o with { UpdateFeed = Next() },
+                "--update-install-kind" => o with { UpdateInstalled = Next() switch { "installed" => true, "portable" => false, var v => throw new ArgumentException($"installed 또는 portable: {v}") } },
+                "--text-size" => o with { TextSize = TextSizes.Parse(Next()) ?? throw new ArgumentException("--text-size는 normal, large, larger 중 하나") },
                 "--theme" => o with
                 {
                     Theme = Next() switch
@@ -179,16 +219,17 @@ public sealed record StartupOptions
             };
         }
         // 시험 주입은 데모 + 명시한 사용자 폴더가 둘 다 있어야 시작한다 (하나라도 없으면 거절, M10 설계 D3)
-        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout) && !o.TestInjectionAllowed)
+        if ((o.FakeVersion is not null || o.NoticesFail || o.MemoHold is not null || o.RecordsApplyHold || o.TestFinishBeforeLayout || o.LegacyData is not null || o.HelpDryRun || o.HelpMissing || o.UpdateFeed is not null) && !o.TestInjectionAllowed)
             throw new ArgumentException("시험 주입 인수는 --demo와 --user-data를 함께 줄 때만 받습니다.");
         if (o.TestFinishBeforeLayout && !o.Start) throw new ArgumentException("--test-finish-before-layout은 --start와 함께만 받습니다.");
+        if (o.UpdateInstalled is not null && o.UpdateFeed is null) throw new ArgumentException("--update-install-kind는 --update-feed와 함께만 받습니다.");
         if (o.LiveBalloonTest && (o.Demo is not null || Environment.GetEnvironmentVariable("NETPULSE_LIVE") != "1"))
             throw new ArgumentException("--live-balloon-test는 실측(데모 아님)이고 NETPULSE_LIVE=1일 때만 받습니다.");
         if (o.UiScale is < 1 or > 3) throw new ArgumentException("--ui-scale은 1~3");
         if (o.UserData.Length == 0)
         {
             // 데모 기록이 실제 기록 목록에 섞이지 않게 데모는 따로 (M5 설계 3.4)
-            var baseFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetPulse");
+            var baseFolder = NetPulse.Core.Product.DefaultUserData;
             o = o with { UserData = o.Demo is null ? baseFolder : Path.Combine(baseFolder, "demo") };
         }
         return o;

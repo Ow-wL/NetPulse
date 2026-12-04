@@ -26,7 +26,7 @@ public sealed class M10AboutTests
     {
         using (var app = OpenSettings())
         {
-            Assert.Equal("1.0.0", Chip(app, "version"));
+            Assert.Equal("1.1.0", Chip(app, "version"));   // Directory.Build.props 버전 (M13 결정: ClutchLink 첫 공개판 1.1.0)
             Assert.Equal("데모 실행", Chip(app, "build"));                                     // 데모는 캡처가 커밋마다 바뀌지 않게
             Assert.Equal("MIT", Chip(app, "license"));
             Assert.Equal(0, app.Close());
@@ -51,7 +51,7 @@ public sealed class M10AboutTests
         app.WaitDiag(d => d.GetProperty("dialogOpen").GetBoolean(), o => o, "대화상자");
         int count = 0;
         while (app.Exists($"legal.item.{count}")) count++;
-        Assert.True(count >= 12, $"항목 {count}개");                                          // 사용 조건, NetPulse, 구성요소 10개
+        Assert.True(count >= 12, $"항목 {count}개");                                          // 사용 조건, ClutchLink, 구성요소 10개
         Assert.Contains("사용 조건", app.Text("legal.item.0"), StringComparison.Ordinal);
         Assert.Contains("MIT", app.Text("legal.item.1"), StringComparison.Ordinal);
         app.Invoke("legal.item.1");

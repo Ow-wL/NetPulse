@@ -19,7 +19,7 @@ public sealed record ReportWriteResult(ReportWriteError Error, string? Path, lon
 /// </summary>
 public static class ReportFile
 {
-    public const string TempPrefix = ".netpulse-report-";
+    public const string TempPrefix = Product.FilePrefix + "report-";
     public const string TempSuffix = ".tmp";
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);

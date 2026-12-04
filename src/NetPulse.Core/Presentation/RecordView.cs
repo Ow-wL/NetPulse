@@ -112,7 +112,7 @@ public static class RecordView
         if (rounds > 0) list.Add($"이 측정의 회차 {rounds}줄을 읽지 못해 그 회차는 관측하지 못한 것으로 셉니다.");
         if (r.Damage.DamagedEvents > 0) list.Add($"경로·링크 근거 {r.Damage.DamagedEvents}줄을 읽지 못해 끊김 상세의 근거가 빠질 수 있습니다.");
         int memos = r.DamagedNotes + ignoredMarkLines;
-        if (memos > 0) list.Add($"증상 표시·메모 {memos}줄을 읽지 못했습니다.");
+        if (memos > 0) list.Add($"렉 순간 표시·메모 {memos}줄을 읽지 못했습니다.");
         if (r.MissingSegments.Count > 0) list.Add($"기록 조각 {r.MissingSegments.Count}개를 찾지 못했습니다 ({string.Join(", ", r.MissingSegments)}번).");
         if (r.Damage.UnreadableFiles > 0) list.Add($"열지 못한 파일이 {r.Damage.UnreadableFiles}개 있습니다.");
         if (r.MissingNotice is { } n) list.Add(n);
@@ -239,7 +239,7 @@ public static class RecordView
         var offset = TimeSpan.FromMinutes(header.UtcOffsetMinutes);
         string Clock(DateTimeOffset w) => w.ToOffset(offset).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         var sb = new StringBuilder();
-        sb.Append("NetPulse 끊김 상세").Append('\n');
+        sb.Append(Product.Name + " 끊김 상세").Append('\n');
         sb.Append("측정 시작: ").Append(header.StartedAt.ToOffset(offset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append('\n');
         var start = d.Rows.FirstOrDefault(r => r.InEpisode);
         sb.Append("구간: ").Append(start is null ? "" : Clock(start.Wall)).Append(", ").Append(Duration(e)).Append('\n');

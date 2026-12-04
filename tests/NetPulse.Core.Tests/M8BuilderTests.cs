@@ -30,7 +30,7 @@ public sealed class M8BuilderTests : IDisposable
         var a = Analyze(rec);
         var d = Build(rec, new ReportOptions(IncludeMemos: true), diagnoses: [Diagnosis(W0.AddMinutes(3))]);
         Assert.Equal(["summary", "timeline", "episodes", "evidence", "details", "marks", "diagnoses", "conditions"], SectionIds(d));
-        Assert.Equal(["1. 요약", "2. 타임라인", "3. 끊김 목록", "4. 관측 근거", "5. 끊김 상세", "6. 증상 표시와 메모", "7. 측정 중 진단", "8. 측정 조건"],
+        Assert.Equal(["1. 요약", "2. 타임라인", "3. 끊김 목록", "4. 관측 근거", "5. 끊김 상세", "6. 렉 순간 표시와 메모", "7. 측정 중 진단", "8. 측정 조건"],
             d.Sections.Select(s => s.Title));
         Assert.Equal(Sentences.GradeName(a.Grade.Grade), Field(d, "summary.grade"));
         Assert.Equal(a.Grade.Sentence, Field(d, "summary.sentence"));
@@ -46,7 +46,7 @@ public sealed class M8BuilderTests : IDisposable
         Assert.True(mixed.Mixed);
         Assert.Equal(mixed.Parts.Select(p => RecordView.VerdictName(p.Verdict)), All(d, "part.verdict"));
         Assert.Equal(mixed.Parts.Select(p => RecordView.CandidateText(p.Candidate)), All(d, "part.candidate"));
-        Assert.Equal("NetPulse-리포트-2026-11-13-1320.html", d.FileName);
+        Assert.Equal("ClutchLink-리포트-2026-11-13-1320.html", d.FileName);
         NoForbiddenWords(d);
     }
 
@@ -189,7 +189,7 @@ public sealed class M8BuilderTests : IDisposable
         Assert.Empty(All(d, "mark.memo"));
         Assert.Single(All(d, "mark.time"));
         Assert.DoesNotContain(d.Texts(), r => r.Origin == TextOrigin.Memo);
-        Assert.Equal(["1. 요약", "2. 타임라인", "3. 끊김 목록", "4. 관측 근거", "5. 증상 표시와 메모", "6. 측정 조건"], d.Sections.Select(s => s.Title));
+        Assert.Equal(["1. 요약", "2. 타임라인", "3. 끊김 목록", "4. 관측 근거", "5. 렉 순간 표시와 메모", "6. 측정 조건"], d.Sections.Select(s => s.Title));
 
         var withAll = Build(rec, new ReportOptions(Masked: false, IncludeMemos: true, EpisodeDetails: 1), diagnoses: [Diagnosis(W0.AddMinutes(3)), Diagnosis(W0.AddMinutes(4), "other")]);
         Assert.Equal(["회의 중 끊김"], All(withAll, "mark.memo"));   // 메모는 가리기를 끈 문서에서만

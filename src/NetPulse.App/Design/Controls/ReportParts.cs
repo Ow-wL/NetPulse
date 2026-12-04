@@ -263,6 +263,14 @@ public static class ReportParts
             Canvas.SetTop(e, y);
             canvas.Children.Add(e);
         }
+        // 캔버스 안 글은 내보낼 파일(SVG)과 같은 고정 크기: 그림은 960 폭 고정 배치를 줄여 보여 주므로, 앱 글자 크기·Windows 텍스트 크기를
+        // 따르면 고정 칸(값 눈금 폭 등)을 넘쳐 잘렸다 (M13 넘침 검사: '아주 크게'의 "40 ms"). 설계 D "그림 안 글자만 상한"
+        TextBlock Label(string text, Brush brush)
+        {
+            var t = Fonts.Text(text, Typography.BaseCaption, brush);
+            t.IsTextScaleFactorEnabled = false;
+            return t;
+        }
         Place(new Rectangle { Width = f.PlotColumns, Height = TimelineFigure.PlotHeight, Stroke = look.Edge, StrokeThickness = Size.Hairline }, TimelineFigure.PlotLeft, TimelineFigure.PlotTop);
         foreach (var v in f.ValueTicks)
             Place(new Line { X1 = 0, Y1 = 0, X2 = f.PlotColumns, Y2 = 0, Stroke = look.Edge, StrokeThickness = Size.Hairline }, TimelineFigure.PlotLeft, f.Y(v));
@@ -309,17 +317,17 @@ public static class ReportParts
                 TimelineFigure.X(m.Column), TimelineFigure.PlotTop);
         foreach (var v in f.ValueTicks)
         {
-            var t = Fonts.Text(TimelineFigure.ValueLabel(v), Typography.Caption, look.Muted);
+            var t = Label(TimelineFigure.ValueLabel(v), look.Muted);
             t.Width = TimelineFigure.PlotLeft - Space.S1;
             t.TextAlignment = TextAlignment.Right;
             Place(t, 0, f.Y(v) - Space.S2);
         }
         if (f.SignalLine)
             for (int i = 0; i < TimelineFigure.SignalAxisLabels.Length; i++)
-                Place(Fonts.Text(TimelineFigure.SignalAxisLabels[i], Typography.Caption, look.Muted), f.SignalAxisX, TimelineFigure.SignalY(i == 0 ? NetPulse.Core.Presentation.TimelineGeometry.QualityMax : 0) - Space.S2);
+                Place(Label(TimelineFigure.SignalAxisLabels[i], look.Muted), f.SignalAxisX, TimelineFigure.SignalY(i == 0 ? NetPulse.Core.Presentation.TimelineGeometry.QualityMax : 0) - Space.S2);
         foreach (var tick in f.TimeTicks)
         {
-            var t = Fonts.Text(tick.Label, Typography.Caption, look.Muted);
+            var t = Label(tick.Label, look.Muted);
             t.Width = Space.S8 + Space.S8;
             bool right = TimelineFigure.AtRightEdge(tick, f.PlotColumns);
             t.TextAlignment = right ? TextAlignment.Right : TextAlignment.Center;
@@ -346,7 +354,7 @@ public static class ReportParts
                 box.Children.Add(swatch);
                 Place(box, x, y - Space.S3);
             }
-            Place(Fonts.Text(legend[i], Typography.Caption, look.Ink), x + Space.S4, y - Space.S4);
+            Place(Label(legend[i], look.Ink), x + Space.S4, y - Space.S4);
         }
         stack.Children.Add(new Viewbox { Child = canvas, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.Both, HorizontalAlignment = HorizontalAlignment.Left });
         group.Children.Add(stack);

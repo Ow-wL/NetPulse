@@ -14,7 +14,7 @@ using NetPulse.Design.Tokens;
 namespace NetPulse.App.Screens;
 
 /// <summary>
-/// 측정 (M5 설계 4.5): 머리(진행 막대·시작/중지·증상 표시·측정 구성), 겹침 타임라인, 메모 패널, 알림 배너, 대상 카드, 증상 목록, 끝난 결과.
+/// 측정 (M5 설계 4.5): 머리(진행 막대·시작/중지·렉 순간 표시·측정 설정), 겹침 타임라인, 메모 패널, 알림 배너, 대상 카드, 증상 목록, 끝난 결과.
 /// 머리는 스크롤 밖, 나머지는 스크롤 안 (보통 유리 밑으로 스크롤 내용이 지나가지 않는다).
 /// </summary>
 public sealed class MeasureScreen : Screen
@@ -89,8 +89,8 @@ public sealed class MeasureScreen : Screen
 
         start = new GlassButton(Ui, ButtonKind.Primary, "measure.start", "측정 시작", Icons.Play);
         stop = new GlassButton(Ui, ButtonKind.Primary, "measure.stop", "측정 중지", Icons.Stop);
-        mark = new GlassButton(Ui, ButtonKind.Secondary, "measure.mark", "증상 표시", Icons.Flag);
-        config = new GlassButton(Ui, ButtonKind.Secondary, "measure.config", "측정 구성", Icons.Pencil);
+        mark = new GlassButton(Ui, ButtonKind.Secondary, "measure.mark", "렉 순간 표시", Icons.Flag);
+        config = new GlassButton(Ui, ButtonKind.Secondary, "measure.config", "측정 설정", Icons.Pencil);
         start.Click += async (_, _) => await Context.Host.StartAsync();
         stop.Click += async (_, _) => await StopAsync();
         mark.Click += (_, _) => MarkSymptom();
@@ -159,14 +159,14 @@ public sealed class MeasureScreen : Screen
         memoStack.Children.Add(memoBox);
         memoStack.Children.Add(memoState);
         memoStack.Children.Add(memoButtons);
-        memoPanel = new GroupPanel("measure.memo", "증상 메모") { Visibility = Visibility.Collapsed };
+        memoPanel = new GroupPanel("measure.memo", "렉 순간 메모") { Visibility = Visibility.Collapsed };
         memoPanel.Children.Add(Ui.Glass.Surface(GlassLevel.Content, memoStack, Radius.Outer, new Thickness(Space.S6)));
         content.Children.Add(memoPanel);
 
         content.Children.Add(banners);
         content.Children.Add(resultHost);
         content.Children.Add(cards);
-        (marksCard, marksBody) = ScreenParts.Card(Ui, "measure.marks", "증상 표시", "목록에서 고르면 타임라인이 그 시각으로 갑니다");
+        (marksCard, marksBody) = ScreenParts.Card(Ui, "measure.marks", "렉 순간 표시", "목록에서 고르면 타임라인이 그 시각으로 갑니다");
         content.Children.Add(marksCard);
 
         scroll = new ScrollViewer { Content = content, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, Space.S3, Space.S5) };
@@ -200,7 +200,7 @@ public sealed class MeasureScreen : Screen
         stop.Visibility = s.Measuring ? Visibility.Visible : Visibility.Collapsed;
         stop.IsEnabled = measuring;
         mark.IsEnabled = measuring;
-        string profile = s.Profile?.Name ?? "측정 구성 없음";
+        string profile = s.Profile?.Name ?? "측정 설정 없음";
         header.SetOverline(s.State switch
         {
             HostState.Measuring => $"{profile} · 측정 중",
@@ -226,7 +226,7 @@ public sealed class MeasureScreen : Screen
         if (s.Header is not { } h || s.Rounds.Count == 0)
         {
             var empty = ScreenParts.Message(Ui, "measure.timeline.empty", Icons.Chart, Ui.Brushes.Muted,
-                s.State == HostState.Starting ? "측정을 시작하는 중입니다" : "측정하지 않는 중", "측정을 시작하면 지연과 응답 없음, 증상 표시가 한 축에 그려집니다.");
+                s.State == HostState.Starting ? "측정을 시작하는 중입니다" : "측정하지 않는 중", "측정을 시작하면 지연과 응답 없음, 렉 순간 표시가 한 축에 그려집니다.");
             timelineBody.Set(empty, "empty");
             foreach (var b in new[] { zoomIn, zoomOut, all, now, left, right }) b.IsEnabled = false;
             return;
@@ -410,8 +410,8 @@ public sealed class MeasureScreen : Screen
         {
             if (marksKey == "") return;
             marksKey = "";
-            marksBody.Set(ScreenParts.Message(Ui, "measure.marks.empty", Icons.Flag, Ui.Brushes.Muted, "표시한 증상이 없습니다",
-                "끊김을 느낀 순간 [증상 표시]를 누르세요 (Ctrl+M). 누른 시각이 기록에 남습니다."), "empty");
+            marksBody.Set(ScreenParts.Message(Ui, "measure.marks.empty", Icons.Flag, Ui.Brushes.Muted, "표시한 렉 순간이 없습니다",
+                "끊김을 느낀 순간 [렉 순간 표시]를 누르세요 (Ctrl+M). 누른 시각이 기록에 남습니다."), "empty");
             return;
         }
         var now = Context.Now;
@@ -467,6 +467,23 @@ public sealed class MeasureScreen : Screen
             stack.Children.Add(counts);
         }
         else stack.Children.Add(Fonts.Wrapped("기록을 다시 읽지 못해 결과를 계산하지 못했습니다.", Typography.Body, Ui.Brushes.Ink));
+        // 요약과 다음 확인 (M13 설계 C2). 같은 설정으로 다시 재면, 끝났을 때 이전 측정과 나란히 보는 단추를 낸다 (판정 없이 숫자만)
+        if (f.Analysis is { } ga && f.Record is { } gr && ResultGuide.For(gr, ga) is { } gv)
+        {
+            string thisId = f.Result.Id;
+            string? before = remeasureFrom is { } prev && prev != thisId ? prev : null;
+            guideShown = gv;
+            stack.Children.Add(ResultParts.Guide(Ui, "measure.guide", gv, new ResultParts.Actions(
+                Remeasure: () => _ = RemeasureAsync(thisId),
+                // 목록에 아직 없으면(읽는 중) 기록 목록으로 간다 (M7 4.2와 같은 처리)
+                Isp: () => { if (Context.Records.KeyOf(thisId) is { } k) Context.OpenReport(k); else Context.OpenRecord(null); },
+                Compare: before is null ? null : () =>
+                {
+                    if (Context.Records.KeyOf(before) is { } ka && Context.Records.KeyOf(thisId) is { } kb) Context.OpenCompare(ka, kb);
+                    else Context.OpenRecord(null);
+                },
+                CompareLabel: "다시 재기 전 측정과 나란히 보기")));
+        }
         if (f.Result.Unsaved > 0)
             stack.Children.Add(new Banner(Ui, "measure.result.unsaved", BannerKind.Warn, $"저장하지 못한 회차가 {f.Result.Unsaved}개 있습니다. 결과는 저장된 회차만으로 계산했습니다."));
         if (f.Result.SealFailed)
@@ -481,23 +498,34 @@ public sealed class MeasureScreen : Screen
         resultHost.Content = panel;
     }
 
-    // ---------------- 증상 표시와 메모 ----------------
+    private string? remeasureFrom;   // [같은 설정으로 다시 재기]를 누른 측정 (다음 결과에서 비교 단추를 낸다)
+    private ResultGuideView? guideShown;
 
-    /// <summary>증상 표시 (버튼, Ctrl+M). 누르는 즉시 시각이 확정된다. 열린 패널의 초안은 버리지 않고 먼저 저장한다.</summary>
+    /// <summary>같은 측정 설정으로 다시 잰다 (M13 설계 C2). 시작하지 못하면 표시를 지운다.</summary>
+    private async Task RemeasureAsync(string fromId)
+    {
+        remeasureFrom = fromId;
+        if (!await Context.Host.StartAsync()) remeasureFrom = null;
+        Context.QueueDiag();
+    }
+
+    // ---------------- 렉 순간 표시와 메모 ----------------
+
+    /// <summary>렉 순간 표시 (버튼, Ctrl+M). 누르는 즉시 시각이 확정된다. 열린 패널의 초안은 버리지 않고 먼저 저장한다.</summary>
     public async void MarkSymptom()
     {
         if (memo is { } open && memoBox.Text.Trim().Length > 0) _ = Context.Host.SaveMemoAsync(open.Session, open.Mark, memoBox.Text);
         var ticket = Context.Host.MarkSymptom();
         if (ticket is null)
         {
-            Context.Toasts.Show(ToastKind.Warning, "증상을 표시하지 못했습니다", "측정 중일 때만 표시할 수 있습니다.");
+            Context.Toasts.Show(ToastKind.Warning, "렉 순간을 표시하지 못했습니다", "측정 중일 때만 표시할 수 있습니다.");
             return;
         }
         var session = Context.Host.Snapshot.SessionId ?? "";
         OpenMemo(session, ticket.Mark, ticket.AtMs, ticket.Wall, null);
         var saved = await ticket.Saved;
         if (saved == EventWriteState.Lost)
-            Context.Toasts.Show(ToastKind.Error, "증상을 기록하지 못했습니다", $"이 시각을 따로 적어 두세요: {LiveSummary.Clock(ticket.Wall, Context.Now)}", autoClose: false);
+            Context.Toasts.Show(ToastKind.Error, "렉 순간을 기록하지 못했습니다", $"이 시각을 따로 적어 두세요: {LiveSummary.Clock(ticket.Wall, Context.Now)}", autoClose: false);
         RenderMemoState(Context.Host.Snapshot);
     }
 
@@ -507,7 +535,7 @@ public sealed class MeasureScreen : Screen
         suppressDraft = true;
         memoBox.Text = Context.Host.Draft(session, markId) ?? existing ?? "";
         suppressDraft = false;
-        memoTitle.Text = $"{LiveSummary.Clock(wall, Context.Now)}에 증상을 표시했습니다";
+        memoTitle.Text = $"{LiveSummary.Clock(wall, Context.Now)}에 렉 순간을 표시했습니다";
         AutomationProperties.SetName(memoTitle, memoTitle.Text);
         memoBox.SetError(null);
         memoPanel.Visibility = Visibility.Visible;
@@ -588,6 +616,10 @@ public sealed class MeasureScreen : Screen
         var (from, to) = view.Window(Math.Max(1, last?.ElapsedMs ?? 1));
         return new
         {
+            // 결과 요약 (M13 설계 C2): 머리 문장·다음 확인 ID·통신사 요약 단추·렉 순간 수, 다시 재기를 누른 측정
+            guide = guideShown is { } g ? new { g.Headline, checks = g.Checks.Select(c => c.Id).ToArray(), isp = g.SuggestIsp, marks = g.Marks.Count,
+                unexplained = g.Marks.Count(m => !m.Explained) } : null,
+            remeasureFrom,
             memoOpen = memo is not null, memoMark = memo?.Mark, memoDraftLength = memoBox.Text.Length,
             window = new { from, to, step = view.Label, follow = view.Follow, all = view.IsAll },
             timeline = AutomationProperties.GetName(timeline),

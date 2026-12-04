@@ -18,7 +18,7 @@ public sealed record TrayMenuItem(int Id, string Text, bool Enabled = true, bool
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
-    public const string ClassName = "NetPulse.Tray";
+    public const string ClassName = NetPulse.Core.Product.Name + ".Tray";
     public const uint CallbackMessage = WM_APP + 1;
     private const uint IconId = 1;
 
@@ -26,7 +26,7 @@ public sealed class TrayIcon : IDisposable
     private readonly IntPtr hwnd;
     private readonly uint taskbarCreated;
     private IntPtr icon;
-    private string tip = "NetPulse";
+    private string tip = NetPulse.Core.Product.Name;
     private bool added;
     private bool disposed;
 
@@ -190,7 +190,7 @@ public sealed class TrayIcon : IDisposable
 
     private static string Trim(string s) => s.Length > 127 ? s[..127] : s;
 
-    /// <summary>실행 파일의 앱 아이콘(리소스 32512)을 작은 아이콘 크기로. 없으면 옆의 Assets\NetPulse.ico.</summary>
+    /// <summary>실행 파일의 앱 아이콘(리소스 32512)을 작은 아이콘 크기로. 없으면 옆의 Assets\ClutchLink.ico.</summary>
     private static IntPtr LoadAppIcon()
     {
         int cx = GetSystemMetrics(Metric.CxSmallIcon), cy = GetSystemMetrics(Metric.CySmallIcon);
@@ -199,7 +199,7 @@ public sealed class TrayIcon : IDisposable
         catch (EntryPointNotFoundException) { }   // 공용 컨트롤 6판이 아닌 경우
         var res = LoadImageW(module, (IntPtr)32512, IMAGE_ICON, cx, cy, 0);
         if (res != IntPtr.Zero) return res;
-        var file = Path.Combine(AppContext.BaseDirectory, "Assets", "NetPulse.ico");
+        var file = Path.Combine(AppContext.BaseDirectory, "Assets", "ClutchLink.ico");
         return File.Exists(file) ? LoadImageW(IntPtr.Zero, file, IMAGE_ICON, cx, cy, LR_LOADFROMFILE) : IntPtr.Zero;
     }
 

@@ -168,6 +168,21 @@ public sealed class Lights
         return b;
     }
 
+    private bool detached;
+
+    /// <summary>
+    /// 창을 닫을 때: 결 만들기 타이머를 멈추고 진행 중인 만들기를 무효로 한다. 다시 예약하지 않는다.
+    /// 닫기 직전 테마·모드가 바뀌면 333 ms 뒤 결 타이머가 남아, 창이 닫힌 뒤 앱 종료(DispatcherQueue 정리) 중에 울려
+    /// <c>DispatcherQueueTimer::TimerCallback</c>이 E_POINTER로 실패하고 0xC000027B로 끝났다 (M13 최종 게이트, 노트북 덤프 3개로 확인).
+    /// </summary>
+    public void Detach()
+    {
+        detached = true;
+        grainTimer?.Stop();
+        grainBuild++;
+        GrainDone();
+    }
+
     /// <summary>두 테마의 브러시를 미리 만든다 (첫 전환에서도 새로 만들지 않게).</summary>
     public void Prepare()
     {
@@ -181,7 +196,7 @@ public sealed class Lights
     /// <summary>크기·배율 변경이 잦을 때(창 크기 조절) 한 번만 만들도록 잠시 기다린다.</summary>
     private void ScheduleGrain()
     {
-        if (!grainOn) return;
+        if (!grainOn || detached) return;
         grainPending = true;
         grainBuild++;   // 새 예약은 진행 중인 만들기를 모두 무효로 한다: 늦게 끝난 옛 작업이 완료 표시 뒤에 이미지를 덮지 않게 (G4 M12 2라운드 1)
         grainTimer ??= CreateGrainTimer();

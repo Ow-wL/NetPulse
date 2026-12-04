@@ -9,7 +9,7 @@ using NetPulse.Core.Targets;
 namespace NetPulse.UiTests;
 
 /// <summary>
-/// M5 시험 준비: 사용자 폴더에 측정 구성·데모 기록을 미리 만든다. 기록은 제품 코드(데모 세계 + 세션)로 시험 프로세스 안에서 만든다
+/// M5 시험 준비: 사용자 폴더에 측정 설정·데모 기록을 미리 만든다. 기록은 제품 코드(데모 세계 + 세션)로 시험 프로세스 안에서 만든다
 /// (처리 속도에 맞춘 진행이라 몇 초면 끝난다). 앱이 데모로 쓰는 대체 위치도 알려 준다.
 /// </summary>
 internal static class M5Fixtures
@@ -35,7 +35,7 @@ internal static class M5Fixtures
     public static IReadOnlyList<string> RecordRoots(string userData) =>
         [Path.Combine(userData, "records"), Path.Combine(userData, "demo-fallback")];
 
-    /// <summary>그 시나리오의 데모 탐지 제안을 측정 구성으로 저장한다.</summary>
+    /// <summary>그 시나리오의 데모 탐지 제안을 측정 설정으로 저장한다.</summary>
     public static Profile SaveProfile(string userData, string scenario, TimeSpan? duration = null)
     {
         Directory.CreateDirectory(userData);
@@ -87,7 +87,7 @@ internal static class M5Fixtures
         new DiagnosisStore(Path.Combine(userData, "diagnoses")).Save(result, "test", null);
     }
 
-    /// <summary>손상된 측정 구성 파일 (첫 실행이 "따로 보관했습니다"를 알린다).</summary>
+    /// <summary>손상된 측정 설정 파일 (첫 실행이 "따로 보관했습니다"를 알린다).</summary>
     public static void BreakProfile(string userData)
     {
         Directory.CreateDirectory(userData);

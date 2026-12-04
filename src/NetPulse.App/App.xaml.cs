@@ -46,7 +46,7 @@ public partial class App : Application
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         {
             // 잘못된 인수 (시험 주입 조건 포함, M10 D3): 아무것도 만들지 않고 종료 코드 64로 끝낸다 (충돌 보고 없이)
-            File.WriteAllText(Path.Combine(Path.GetTempPath(), "netpulse-startup-error.log"), "arguments: " + ex.GetType().Name);
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "clutchlink-startup-error.log"), "arguments: " + ex.GetType().Name);
             Environment.Exit(64);
             return;
         }
@@ -56,7 +56,7 @@ public partial class App : Application
             // 기록을 만들기 전에 실패해도 원인을 남긴다 (임시 폴더, 예외 종류와 메시지만)
             var text = NetPulse.Core.Records.RecordFolderRules.Sanitize(ex.GetType().Name + ": " + ex.Message + Environment.NewLine + ex.StackTrace);
             if (log is not null) log.Write("startupFailed", new { type = ex.GetType().Name, message = ex.Message, hresult = ex.HResult, at = ex.StackTrace?.Split(Environment.NewLine).Take(6) });
-            else File.WriteAllText(Path.Combine(Path.GetTempPath(), "netpulse-startup-error.log"), text);
+            else File.WriteAllText(Path.Combine(Path.GetTempPath(), "clutchlink-startup-error.log"), text);
             throw;
         }
     }
@@ -105,6 +105,8 @@ public partial class App : Application
             NetPulse.App.Legal.LegalTexts.FailForTest = options.NoticesFail;
             TestHolds.Configure(options);
         }
+        // 앱 글자 크기 (M13 설계 D): 사용 조건 창은 설정을 읽기 전이라 실행 인수만 따른다 (설정 값은 동의 뒤 로드에서)
+        NetPulse.Design.Tokens.Typography.SetScale(TextSizes.Factor(options.TextSize ?? TextSize.Normal));
         SingleInstance? owner = null;
         uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         if (!options.Showcase)
@@ -149,6 +151,8 @@ public partial class App : Application
 
     private void LaunchAfterConsent(StartupOptions options, AppLog log, SingleInstance? owner, bool termsSaved)
     {
+        // 이전 이름의 데이터 이어받기 (M13 설계 A1-2): 단일 실행 소유권 → 동의 → 이관 → 설정·세계·호스트 로드
+        var migration = Migrate(options, log);
         var load = SettingsFormat.Load(options.UserData);
         log.Write("settings", new { status = load.Status.ToString().ToLowerInvariant(), detail = load.Detail, repaired = load.Repaired });   // 칸 이름만, 값 없음
         var settings = new SettingsStore(options.UserData, load);
@@ -157,6 +161,9 @@ public partial class App : Application
         if (options.Theme is { } t) look = look with { Theme = t };
         if (options.Aurora is { } a) look = look with { Aurora = a };
         if (look != settings.Current.Look) settings = new SettingsStore(options.UserData, load with { Settings = load.Settings with { Look = look } });
+        // 글자 크기는 화면을 만들기 전에 한 번 (실행 인수가 있으면 그것, 저장하지 않음). 바꾸면 다음 실행부터
+        NetPulse.Design.Tokens.Typography.SetScale(TextSizes.Factor(options.TextSize ?? settings.Current.Look.TextSize));
+        log.Write("textSize", new { size = TextSizes.Key(options.TextSize ?? settings.Current.Look.TextSize), overridden = options.TextSize is not null });
         if (options.Showcase)
         {
             LaunchShowcase(options, log, settings);
@@ -170,7 +177,7 @@ public partial class App : Application
             var scenario = Scenario.Load(ResolveScenario(demo));
             var timeBase = new DemoTimeBase(scenario.StartAt ?? DateTimeOffset.Now, options.DemoSpeed);
             // 데모의 대체 위치도 사용자 폴더 안에 둔다 (공용 임시 폴더면 다른 실행의 데모 기록이 최근 측정에 섞인다)
-            // 재현 인수 --demo-mark: 시간축이 정확히 그 회차일 때 증상 표시 + 메모 (실제 버튼과 같은 호스트 경로).
+            // 재현 인수 --demo-mark: 시간축이 정확히 그 회차일 때 렉 순간 표시 + 메모 (실제 버튼과 같은 호스트 경로).
             // 화면 쪽 알림에서 누르면 600배속에서는 이미 멈춤 회차까지 지나 있었다
             (long, Action)? mark = options.DemoMark is long m ? (m, MarkForReplay) : null;
             world = new DemoAppWorld(new DemoWorld(scenario, timeBase), options.UserData, new DemoRunRules(options.DemoHold, options.DemoSpeedAfter, mark),
@@ -182,8 +189,12 @@ public partial class App : Application
         var recordStartup = StartRecords(world, settings, folders, load, log);
         var workGate = new RecordWorkGate();
         host = new MeasurementHost(world, options.UserData, new HostOptions { AppVersion = version, HoldStart = options.HoldStart, WorkGate = workGate });
+        if (recordStartup.WriteBlocked is { } blockedWhy) host.BlockStartsForThisRun(blockedWhy);   // 쓸 기록 위치가 옛 앱 위치에 걸림: 세션 종료 취소로도 풀리지 않게 (G4 M13 3·5라운드)
         var recent = new RecentRecords(new RecordLibrary(() => world.RecordPaths, options.HoldAnalysis, options.HoldList) { WorkGate = workGate });
-        var memos = new RecordMemos(host.Notes, () => world.Now) { WorkGate = workGate };
+        var memos = new RecordMemos(host.Notes, () => world.Now)
+        {
+            WorkGate = workGate, ReadOnlyRoots = () => world.ReadOnlyRecordPaths, Resolve = p => SingleInstance.FinalPath(p),   // M13 A1-8
+        };
         memos.Saving += host.MemoSavingElsewhere;   // 측정 화면에 남은 옛 초안을 버리고 넣은 옛 쓰기도 건너뛴다 (M7 구현 중 결정 4, G4 M7 1라운드 a1)
         memos.Saved += host.MemoSavedElsewhere;
         memos.SavingFailed += ex => log?.Write("memoSavingFailed", new { type = ex.GetType().Name });   // 예외 종류만 (글·경로 없음, G4 M7 4라운드 3)
@@ -210,7 +221,7 @@ public partial class App : Application
         }
         StartupTrace.Step("host");
         var shell = new AppShell(options, log, settings, host, recent, memos, diagnosis, ShutdownAsync,
-            new ResidentServices(moves, workGate, recordStartup, TermsNotSaved: !termsSaved));
+            new ResidentServices(moves, workGate, recordStartup, TermsNotSaved: !termsSaved, Migration: migration));
         StartupTrace.Step("shell");
         window = shell;
         shell.AttachInstance(owner!);
@@ -252,6 +263,34 @@ public partial class App : Application
     /// 단일 실행 (M9 설계 A5). 첫 실행이면 그 개체(프로세스가 끝날 때까지 쥔다), 아니면 떠 있는 실행에 열기·종료를 넘기고
     /// 프로세스를 끝낸다: 0 = 넘김(종료는 대상이 끝남까지), 2 = <c>--exit</c>인데 떠 있는 것 없음, 3 = 10초 안에 답 없음.
     /// </summary>
+    /// <summary>
+    /// 이전 이름(NetPulse)의 기본 프로필을 이어받는다 (M13 설계 A1). 기본 실사용 프로필에서만 (<c>--user-data</c>·데모·부품 전시 제외).
+    /// 시험은 <c>--legacy-data</c>(데모 + 격리 폴더)로 옛 폴더를 준다. 결과는 앱 기록(경로 없음)과 홈 안내에 쓴다. 실패해도 새로 시작한다 (A1-9).
+    /// </summary>
+    private static MigrationResult? Migrate(StartupOptions options, AppLog log)
+    {
+        MigrationPaths? paths = options.LegacyData is { } test && options.TestInjectionAllowed ? new MigrationPaths(Path.GetFullPath(test), options.UserData, [])
+            : !options.UserDataGiven && options.Demo is null && !options.Showcase
+                ? new MigrationPaths(NetPulse.Core.Product.LegacyUserData, options.UserData,
+                    [Path.Combine(Path.GetTempPath(), NetPulse.Core.Product.LegacyFolderName, "records")])
+                : null;
+        if (paths is null) return null;
+        try
+        {
+            // 옛 앱의 단일 실행 뮤텍스(이전 이름 + 옛 사용자 폴더 키)를 복사가 끝날 때까지 쥔다 (A1-4)
+            var result = LegacyMigration.Run(paths, () => SingleInstance.TryAcquire(SingleInstance.KeyFor(paths.Legacy), NetPulse.Core.Product.LegacyName),
+                p => SingleInstance.FinalPath(p));
+            log.Write("migration", new { state = result.State, reason = result.Reason, ran = result.Ran, copied = result.Copied, diagnoses = result.DiagnosesCopied,
+                linked = result.Linked, skipped = result.Skipped });
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Write("migration", new { state = "error", type = ex.GetType().Name });
+            return new MigrationResult(MigrationState.Failed, ex.GetType().Name, true, [], 0, 0, []);
+        }
+    }
+
     private static SingleInstance? ClaimInstance(StartupOptions options, AppLog log)
     {
         string key = SingleInstance.KeyFor(options.UserData);
@@ -285,11 +324,39 @@ public partial class App : Application
         string? problem = null;
         bool interrupted = false;
         if (load.Repaired.Contains("records.move")) { problem = "shape"; interrupted = true; }
-        else if (f.Move is not null) (interrupted, problem) = RecordMoveService.Recover(f, f.Folder ?? world.DefaultRecordFolder);
+        else if (f.Move is not null) (interrupted, problem) = RecordMoveService.Recover(f, f.Folder ?? world.DefaultRecordFolder, p => SingleInstance.FinalPath(p));
         if (problem is not null) settings.BlockRecords();
-        world.SetRecordFolders(f.Folder, f.Extra);
-        log.Write("records", new { folder = f.Folder is null ? "default" : "custom", extra = f.Extra.Count, interrupted, problem });
-        return new RecordStartup(interrupted, problem);
+        // 이전 이름의 기록 위치 (M13 A1-8, 읽기 전용). 실제 경로(짧은 이름·정션을 푼 것)로 견준다 (G4 M13 1~3라운드):
+        // - 쓰기 금지는 옛 위치 전체에 건다 (메모·리포트·옮기기가 이 목록을 본다). 기록 목록에는 다른 위치와 실제 경로가 같은 것을 빼고 더한다
+        // - 고른 저장 위치가 옛 위치(또는 그 안)이면 저장 위치를 기본으로 되돌려 저장한다: 설정과 실제 위치가 같아야 설정 카드에서 다른 위치로 옮길 수 있다
+        //   (이관이 보류된 동안 옛 외부 폴더를 저장 위치로 고르면 두 앱이 같은 폴더에 쓸 수 있었다). 끊긴 옮기기 일지가 있으면 일지를 건드리지 않게 이번 실행만 우회한다
+        // - 기본·대체 위치가 옛 위치에 걸리면(사용자가 만든 링크) 쓸 곳이 없다: 측정 시작을 이유와 함께 막는다
+        Func<string, string?> resolve = p => SingleInstance.FinalPath(p);
+        static string Real(string p) { try { return SingleInstance.FinalPath(p) ?? Path.GetFullPath(p); } catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException) { return p; } }
+        IReadOnlyList<string> legacyAll = settings.Current.Records.Legacy;
+        bool conflict = f.Folder is not null && NetPulse.Core.Records.RecordFolderRules.UnderAny(f.Folder, legacyAll, resolve);
+        bool reset = false;
+        if (conflict)
+        {
+            // 옛 위치의 하위 폴더였으면 그 폴더를 읽기 전용 위치로 더해 그 안의 기록을 계속 읽는다 (목록은 위치의 바로 아래만 훑는다, G4 M13 4라운드 중요)
+            var picked = f.Folder!;
+            IReadOnlyList<string> keep = legacyAll.Any(l => string.Equals(Real(l), Real(picked), StringComparison.OrdinalIgnoreCase)) ? legacyAll : [.. legacyAll, picked];
+            if (f.Move is null && problem is null)
+            {
+                reset = settings.Update(x => x with { Records = x.Records with { Folder = null, LegacyFolders = keep } }) == SettingsSaveResult.Saved;
+                if (reset) f = folders.Read();
+            }
+            legacyAll = reset ? settings.Current.Records.Legacy : keep;   // 되돌리지 못했으면 이번 실행에만
+        }
+        world.SetRecordFolders(conflict ? null : f.Folder, f.Extra);
+        // 실제로 쓰는 곳(지금 위치·대체 위치)이 옛 위치에 걸릴 때만 막는다 (사용자가 만든 링크, G4 M13 4라운드)
+        string? writeBlocked = NetPulse.Core.Records.RecordFolderRules.UnderAny(world.CurrentRecordFolder, legacyAll, resolve) || NetPulse.Core.Records.RecordFolderRules.UnderAny(world.FallbackRecordFolder, legacyAll, resolve)
+            ? MigrationTexts.WriteBlocked : null;
+        var builtIn = new[] { world.CurrentRecordFolder, world.DefaultRecordFolder, world.FallbackRecordFolder }.Concat(f.Extra).Select(Real).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var listed = legacyAll.Where(l => !builtIn.Contains(Real(l))).ToArray();
+        world.SetReadOnlyRecordFolders(legacyAll, listed);
+        log.Write("records", new { folder = f.Folder is null ? "default" : "custom", extra = f.Extra.Count, legacy = legacyAll.Count, legacyOverlap = legacyAll.Count - listed.Length, legacyConflict = conflict, legacyReset = reset, writeBlocked = writeBlocked is not null, interrupted, problem });
+        return new RecordStartup(interrupted, problem, conflict, reset, writeBlocked);
     }
 
     /// <summary>진단 기본값 (B4): 설정 값이 있고 맞으면 세계의 기본 위에. 맞지 않는 쌍은 기본값 + 기록(칸 이름만).</summary>

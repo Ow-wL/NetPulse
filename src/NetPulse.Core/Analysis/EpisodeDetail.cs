@@ -25,7 +25,7 @@ public sealed record RouteKindAt(string TargetId, string? Kind, bool Ok, int? In
 /// <param name="OmitAfter">생략이 들어갈 자리: 이 회차 줄 다음</param>
 /// <param name="Links">[시작 − 3초, 끝 + 3초]와 겹치는 링크 다운 (최대 8)</param>
 /// <param name="MoreLinks">8건을 넘어 뺀 수</param>
-/// <param name="Marks">같은 범위의 증상 표시</param>
+/// <param name="Marks">같은 범위의 렉 순간 표시</param>
 /// <param name="EvidenceDamaged">기록의 이벤트 줄 손상이 있어 근거 일부가 빠졌을 수 있음</param>
 public sealed record EpisodeDetailResult(
     Episode Episode, IReadOnlyList<DetailRow> Rows, int OmittedRounds, long? OmitAfter,
@@ -39,14 +39,14 @@ public static class EpisodeDetail
     public const int Around = 2, KeepEachEnd = 3, LongerThan = 9, LinkMax = 8;
     public const long NearMs = 3000;
 
-    /// <summary>기록 하나에서 여러 끊김의 상세를 구할 때 한 번만 만드는 것 (정렬한 회차, 경로 문맥, 증상 표시). 리포트가 상세 10개를 만들 때 쓴다.</summary>
+    /// <summary>기록 하나에서 여러 끊김의 상세를 구할 때 한 번만 만드는 것 (정렬한 회차, 경로 문맥, 렉 순간 표시). 리포트가 상세 10개를 만들 때 쓴다.</summary>
     public sealed record Shared(RoundData[] Rounds, JudgeContext Context, IReadOnlyList<SymptomMark> Marks);
 
     public static Shared Prepare(MeasurementRecord record, AnalysisResult analysis) =>
         Prepare(record, analysis, record.Rounds.OrderBy(r => r.Round).ToArray(), SymptomMarks.FromEvents(record.Events, record.NoteLines).Marks);
 
     /// <summary>
-    /// 호출한 쪽이 이미 만든 회차 정렬(<c>Round</c> 순 안정 정렬)과 증상 표시를 그대로 쓴다. 리포트 문서 만들기가 같은 것을 두 번 만들지 않게 (M8 게이트 bench).
+    /// 호출한 쪽이 이미 만든 회차 정렬(<c>Round</c> 순 안정 정렬)과 렉 순간 표시를 그대로 쓴다. 리포트 문서 만들기가 같은 것을 두 번 만들지 않게 (M8 게이트 bench).
     /// </summary>
     public static Shared Prepare(MeasurementRecord record, AnalysisResult analysis, RoundData[] orderedRounds, IReadOnlyList<SymptomMark> marks)
     {

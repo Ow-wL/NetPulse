@@ -61,7 +61,7 @@ public sealed class M11EditorTests
             // ---- 첫 실행: 편집하고, 다음 실행에서 지울 대상·프로필까지 저장해 둔다 ----
             using (var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "profile"))
             {
-                app.WaitDiag(Screen, s => s == "profile", "측정 구성");
+                app.WaitDiag(Screen, s => s == "profile", "측정 설정");
                 WaitTargets(app, 3, "처음 3개");
 
                 // 다시 탐지: 하나 지운 뒤 다시 채우면 탐지 제안 그대로 3개로 돌아온다
@@ -126,7 +126,7 @@ public sealed class M11EditorTests
             // ---- 두 번째 실행: 저장된 프로필·대상을 지우고, 아래로 옮기고, 방식을 TCP로 ----
             using (var app = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "profile"))
             {
-                app.WaitDiag(Screen, s => s == "profile", "다시 연 측정 구성");
+                app.WaitDiag(Screen, s => s == "profile", "다시 연 측정 설정");
                 Assert.Equal("지울 프로필", Value(app, "profile.name"));   // 마지막에 쓴 프로필
                 WaitProfiles(app, 3, "저장된 프로필 3개");
                 app.Invoke("profile.remove");
@@ -171,7 +171,7 @@ public sealed class M11EditorTests
             // 다시 시작: 편집기가 저장된 것을 그대로 보인다
             using (var again = AppDriver.LaunchWith(userData, "--demo", "steady", "--screen", "profile"))
             {
-                again.WaitDiag(Screen, s => s == "profile", "세 번째로 연 측정 구성");
+                again.WaitDiag(Screen, s => s == "profile", "세 번째로 연 측정 설정");
                 Assert.Equal("두 번째", Value(again, "profile.name"));
                 WaitProfiles(again, 2, "프로필 2개");
                 Assert.Equal(4, Targets(again));

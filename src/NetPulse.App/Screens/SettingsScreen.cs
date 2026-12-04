@@ -13,7 +13,7 @@ using NetPulse.Design.Tokens;
 namespace NetPulse.App.Screens;
 
 /// <summary>
-/// 설정 (M5 설계 4.5 → M9 설계 B2): 보기, 상주와 알림, 기록 저장 위치(바꾸기·옮기기), 진단 기본값, 측정 구성 열기.
+/// 설정 (M5 설계 4.5 → M9 설계 B2): 보기, 상주와 알림, 기록 저장 위치(바꾸기·옮기기), 진단 기본값, 측정 설정 열기.
 /// 모든 저장은 <see cref="SettingsStore"/>를 거친다. 저장할 수 없는 실행(새 판 설정 파일)이면 위에 띠, 옮기기는 꺼진다.
 /// </summary>
 public sealed class SettingsScreen : Screen
@@ -21,11 +21,19 @@ public sealed class SettingsScreen : Screen
     private enum RecordsState { Normal, Invalid, Busy, Moving, Done, Leftover, Partial, Stopped, Failed, Conflict, Interrupted, JournalProblem }
 
     private readonly PageHeader header;
-    private readonly GroupPanel appearance, resident, records, diagnosis, measurement, about;
+    private readonly GroupPanel appearance, resident, records, diagnosis, measurement, update, about;
+    // 업데이트 카드 (M13 설계 U4 2절)
+    private readonly SettingToggle updateToggle;
+    private bool renderingUpdate;
+    private readonly TextBlock updateStatus;
+    private readonly GlassButton updateCheck, updateInstall;
     private readonly StackPanel stack = new() { Spacing = Space.S5 };
     private readonly SettingToggle closeToTray, notifyDropout, notifyRecovered, notifyFinished;
     private readonly TextBlock residentNote;
     private readonly TextBlock folderText, recordsStatus;
+    private readonly TextBlock legacyText;          // 이전 이름의 기록·이어받기 상태 (M13 A1)
+    private readonly GlassButton migrationRetry;
+    private string? migrationNote;                  // [다시 시도]를 누른 뒤 글 (이번 실행 동안)
     private readonly Meter progress;
     private readonly GlassButton change, toDefault, retry, stop;
     private readonly GlassTextBox tcp0, tcp1, domain0, domain1;
@@ -69,11 +77,22 @@ public sealed class SettingsScreen : Screen
             Context.SetRevealOrigin(theme.Item(v));
             Ui.Effects.UpdateSettings(Ui.Effects.Settings with { Theme = v switch { "light" => ThemePreference.Light, "system" => ThemePreference.System, _ => ThemePreference.Dark } }, persist: true);
         };
+        // 글자 크기 (M13 설계 D): 화면을 다시 만들어야 해서 다음 실행부터. 지금 실행의 크기와 다르면 안내
+        var textSize = new SegmentedChoice(Ui, "settings.textSize", "글자 크기", [("normal", "보통"), ("large", "크게"), ("larger", "아주 크게")], TextSizes.Key(s.TextSize));
+        // 실측 대비 시험이 재는 작은 글(.note): 글자 없는 바탕 캡처에서는 투명하게 (M13 노트북 확인, 공유 브러시는 그대로)
+        textSizeNote = Fonts.Wrapped("", Typography.Caption, Context.Options.HideMeasuredText ? Ui.Brushes.Transparent : Ui.Brushes.Muted);
+        AutomationProperties.SetAutomationId(textSizeNote, "settings.textSize.note");
+        textSize.Changed += v =>
+        {
+            if (TextSizes.Parse(v) is { } picked) UpdateLook(x => x with { TextSize = picked });
+            RenderTextSizeNote();
+        };
+        RenderTextSizeNote();
         var aurora = Toggle("settings.aurora", "연한 오로라", s.Aurora, v => UpdateLook(x => x with { Aurora = v }));
         var effects = Toggle("settings.reduceEffects", "효과 줄이기 (유리 대신 불투명한 표면)", s.ReduceEffects, v => UpdateLook(x => x with { ReduceEffects = v }));
         var motion = Toggle("settings.reduceMotion", "움직임 줄이기", s.ReduceMotion, v => UpdateLook(x => x with { ReduceMotion = v }));
         (appearance, var appearanceBody) = ScreenParts.Card(Ui, "settings.appearance", "화면 표시", "Windows의 투명 효과·애니메이션 설정도 따릅니다");
-        appearanceBody.Set(Stack(theme, aurora, effects, motion));
+        appearanceBody.Set(Stack(theme, textSize, textSizeNote, aurora, effects, motion));
 
         // ---- 상주와 알림 ----
         var r = Store.Current.Resident;
@@ -107,9 +126,14 @@ public sealed class SettingsScreen : Screen
         buttons.Children.Add(toDefault);
         buttons.Children.Add(retry);
         buttons.Children.Add(stop);
+        legacyText = Fonts.Wrapped("", Typography.Caption, Ui.Brushes.Muted);
+        AutomationProperties.SetAutomationId(legacyText, "settings.records.legacy");
+        migrationRetry = new GlassButton(Ui, ButtonKind.Secondary, "settings.records.migrationretry", NetPulse.Core.Product.LegacyName + " 데이터 다시 이어받기", Icons.Refresh)
+            { HorizontalAlignment = HorizontalAlignment.Left };
+        migrationRetry.Click += (_, _) => RetryMigration();
         (records, var recordsBody) = ScreenParts.Card(Ui, "settings.records", "기록 저장 위치");
         recordsBody.Set(Stack(About("settings.records.about", "새 측정을 저장할 폴더입니다. 바꾸면 지금까지의 기록도 확인한 뒤 옮깁니다."),
-            folderText, buttons, progress, recordsStatus));
+            folderText, buttons, progress, recordsStatus, legacyText, migrationRetry));
         state = R.RecordStartup.JournalProblem is not null ? RecordsState.JournalProblem : R.RecordStartup.Interrupted ? RecordsState.Interrupted : RecordsState.Normal;
 
         // ---- 진단 기본값 ----
@@ -131,11 +155,37 @@ public sealed class SettingsScreen : Screen
         diagnosisBody.Set(Stack(About("settings.diagnosis.about", "빠른 진단이 확인할 외부 주소와 도메인입니다. 서로 다른 사업자의 주소를 두 개 적으세요."),
             tcp0, tcp1, domain0, domain1, diagButtons, diagStatus));
 
-        // ---- 측정 구성 ----
-        var open = new GlassButton(Ui, ButtonKind.Secondary, "settings.profile", "측정 구성 열기", Icons.Pencil);
+        // ---- 측정 설정 ----
+        var open = new GlassButton(Ui, ButtonKind.Secondary, "settings.profile", "측정 설정 열기", Icons.Pencil);
         open.Click += (_, _) => { ProfileEditor.ReturnTo = "settings"; Context.Navigate("profile", null); };
         (measurement, var measurementBody) = ScreenParts.Card(Ui, "settings.measurement", "측정", null);
         measurementBody.Set(Stack(Fonts.Wrapped("측정 대상, 측정 방식(Ping·TCP), 측정 시간, 예상 연결을 바꿉니다.", Typography.Body, Ui.Brushes.Muted), open));
+
+        // ---- 업데이트 (M13 설계 U4) ----
+        var updates = Context.Updates;
+        updateToggle = Toggle("settings.update.check", "새 판 알림 받기", Context.Updates?.Consented == true, v => { if (!renderingUpdate) updates?.SetConsent(v); });
+        updateStatus = Fonts.Wrapped("", Typography.Caption, Ui.Brushes.Muted);
+        AutomationProperties.SetAutomationId(updateStatus, "settings.update.status");
+        updateCheck = new GlassButton(Ui, ButtonKind.Secondary, "settings.update.now", "지금 확인", Icons.Refresh);
+        updateInstall = new GlassButton(Ui, ButtonKind.Primary, "settings.update.install", "업데이트");
+        updateCheck.Click += async (_, _) =>
+        {
+            if (updates is null) return;
+            updateCheck.IsEnabled = false;   // 확인은 한 번에 하나
+            updateStatus.Text = "확인하는 중…";
+            var text = await updates.CheckNowAsync();
+            if (Context.IsClosing()) return;
+            updateCheck.IsEnabled = true;
+            RenderUpdate(text);
+        };
+        updateInstall.Click += (_, _) => _ = updates?.UpdateAsync(updateInstall);
+        var updateButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S3 };
+        updateButtons.Children.Add(updateCheck);
+        updateButtons.Children.Add(updateInstall);
+        (update, var updateBody) = ScreenParts.Card(Ui, "settings.update", "업데이트", null);
+        updateBody.Set(Stack(About("settings.update.about", NetPulse.App.Update.UpdateConsent.Message), updateToggle, updateButtons, updateStatus));
+        if (updates is not null) updates.Changed += () => DispatcherQueue.TryEnqueue(() => { if (!Context.IsClosing()) RenderUpdate(null); });
+        RenderUpdate(null);
 
         // ---- 정보 (M10 A1·A3) ----
         var info = AppInfo.Current;
@@ -167,9 +217,14 @@ public sealed class SettingsScreen : Screen
             Context.Log.Write("legal", new { step = "opened", items = view.Items?.Count });
         };
         (about, var aboutBody) = ScreenParts.Card(Ui, "settings.about", "정보", null);
-        aboutBody.Set(Stack(chips, Fonts.Wrapped("Copyright (c) 2026 Ow-wL. 함께 들어 있는 구성요소의 조건은 라이선스와 고지에서 볼 수 있습니다.", Typography.Caption, Ui.Brushes.Muted), legalButton));
+        var guideAgain = new GlassButton(Ui, ButtonKind.Secondary, "settings.about.guide", "초기 가이드 다시 보기", Icons.Question);
+        guideAgain.Click += (_, _) => FirstGuide.Show(Context, guideAgain);   // M13 설계 E
+        var aboutButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Space.S3 };
+        aboutButtons.Children.Add(legalButton);
+        aboutButtons.Children.Add(guideAgain);
+        aboutBody.Set(Stack(chips, Fonts.Wrapped("Copyright (c) 2026 Ow-wL. 함께 들어 있는 구성요소의 조건은 라이선스와 고지에서 볼 수 있습니다.", Typography.Caption, Ui.Brushes.Muted), aboutButtons));
 
-        foreach (var card in new UIElement[] { appearance, resident, records, diagnosis, measurement, about }) stack.Children.Add(card);
+        foreach (var card in new UIElement[] { appearance, resident, records, diagnosis, measurement, update, about }) stack.Children.Add(card);
         var scroll = new ScrollViewer { Content = stack, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, Space.S3, Space.S5) };
         AutomationProperties.SetAutomationId(scroll, "settings.scroll");
         Grid.SetRow(scroll, 1);
@@ -180,7 +235,7 @@ public sealed class SettingsScreen : Screen
         RenderRecords();
     }
 
-    public override IReadOnlyList<UIElement> Parts => [header, appearance, resident, records, diagnosis, measurement, about];
+    public override IReadOnlyList<UIElement> Parts => [header, appearance, resident, records, diagnosis, measurement, update, about];
 
     public override void Render(HostSnapshot snapshot) => RenderRecords();
 
@@ -203,7 +258,7 @@ public sealed class SettingsScreen : Screen
             try
             {
                 Directory.CreateDirectory(folder);
-                var probe = Path.Combine(folder, ".netpulse-write-" + Guid.NewGuid().ToString("N")[..8]);
+                var probe = Path.Combine(folder, NetPulse.Core.Product.FilePrefix + "write-" + Guid.NewGuid().ToString("N")[..8]);
                 File.WriteAllText(probe, "");
                 File.Delete(probe);
                 ok = true;
@@ -220,6 +275,32 @@ public sealed class SettingsScreen : Screen
         var t = Fonts.Wrapped(text, Typography.Caption, Ui.Brushes.Muted);
         AutomationProperties.SetAutomationId(t, id);
         return t;
+    }
+
+    /// <summary>업데이트 카드 글·단추 (동의·찾은 판·마지막 확인). <paramref name="result"/>가 있으면 [지금 확인]의 결과를 먼저 보인다.</summary>
+    private void RenderUpdate(string? result)
+    {
+        var u = Context.Settings.Current.UpdateOrDefault;
+        bool on = Context.Updates?.Consented == true, enabled = Context.Updates?.Enabled == true;
+        renderingUpdate = true;   // 화면 맞추기로 바뀐 것은 동의 변경이 아니다
+        try { if (updateToggle.IsChecked != on) updateToggle.IsChecked = on; } finally { renderingUpdate = false; }
+        updateToggle.IsEnabled = enabled;
+        updateCheck.IsEnabled = enabled && on;
+        var current = NetPulse.Core.Update.ReleaseVersion.Parse(AppInfo.Current.Version);
+        bool newer = u.Found is { } f && NetPulse.Core.Update.ReleaseVersion.Parse(f.Version) is { } v && current is { } c && v > c;
+        bool installed = Context.Updates?.Installed == true;
+        updateInstall.Visibility = newer && u.Found!.Ready && installed ? Visibility.Visible : Visibility.Collapsed;
+        updateInstall.IsEnabled = enabled && on;
+        string last = u.LastCheckAt is { } t && DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at)
+            ? $"마지막 확인 {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "아직 확인하지 않았습니다";
+        string state = !enabled ? "이번 실행에서는 업데이트 확인이 꺼져 있습니다."
+            : !on ? "새 판 알림이 꺼져 있어 확인하지 않습니다."
+            : newer ? $"ClutchLink {u.Found!.Version}이 나왔습니다." + (!installed ? " " + NetPulse.App.Update.UpdateService.PortableNote : u.Found.Ready ? "" : " 설치 파일은 아직 올라오지 않았습니다.")
+            : "지금 쓰는 판이 최신입니다.";
+        // 끄기를 어디에도 남기지 못했으면 카드에 계속 보인다 (G4 M13 2라운드 차단 2)
+        string unsaved = Context.Updates?.OffNotSaved == true ? "끄기를 저장하지 못해 다음 실행에서 다시 켜질 수 있습니다. " : "";
+        updateStatus.Text = unsaved + (result ?? state) + " · " + last;
+        AutomationProperties.SetName(updateStatus, updateStatus.Text);
     }
 
     private SettingToggle Toggle(string id, string label, bool value, Action<bool> set)
@@ -255,6 +336,17 @@ public sealed class SettingsScreen : Screen
 
     private void UpdateLook(Func<AppSettings, AppSettings> change) => Ui.Effects.UpdateSettings(change(Ui.Effects.Settings), persist: true);
 
+    private readonly TextBlock textSizeNote;
+
+    /// <summary>글자 크기 안내: 고른 크기가 지금 실행과 다르면 다시 시작하라고, 같으면 Windows 텍스트 크기와의 관계만.</summary>
+    private void RenderTextSizeNote()
+    {
+        bool pending = Math.Abs(TextSizes.Factor(Ui.Effects.Settings.TextSize) - Typography.Scale) > 0.001;
+        textSizeNote.Text = pending ? $"앱을 다시 시작하면 바뀝니다. Windows 설정의 텍스트 크기도 함께 적용됩니다."
+            : "Windows 설정(접근성 > 텍스트 크기)의 텍스트 크기도 함께 적용됩니다.";
+        Context.QueueDiag();
+    }
+
     private void UpdateResident(Func<ResidentSettings, ResidentSettings> change)
     {
         var result = Store.Update(f => f with { Resident = change(f.Resident) });
@@ -274,7 +366,7 @@ public sealed class SettingsScreen : Screen
 
     private bool MeasuringNow => Context.Host.Snapshot.State is HostState.Starting or HostState.Measuring or HostState.Stopping;
 
-    public const string DemoDefaultFolder = @"%LOCALAPPDATA%\NetPulse\records", DemoCustomFolder = @"%USERPROFILE%\Documents\NetPulse 기록 (데모)";
+    public const string DemoDefaultFolder = @"%LOCALAPPDATA%\ClutchLink\records", DemoCustomFolder = @"%USERPROFILE%\Documents\ClutchLink 기록 (데모)";
 
     private string FolderDisplay()
     {
@@ -328,6 +420,31 @@ public sealed class SettingsScreen : Screen
         recordsStatus.Foreground = state is RecordsState.Failed or RecordsState.Conflict or RecordsState.Invalid or RecordsState.JournalProblem ? Ui.Brushes.Bad
             : state is RecordsState.Partial or RecordsState.Stopped or RecordsState.Interrupted or RecordsState.Busy or RecordsState.Leftover || !folderUsable ? Ui.Brushes.Warn : Ui.Brushes.Muted;
         recordsStatus.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RenderLegacy();
+        Context.QueueDiag();
+    }
+
+    /// <summary>이전 이름의 기록 위치(읽기 전용)와 이어받기 상태 (M13 설계 A1-7·8).</summary>
+    private void RenderLegacy()
+    {
+        var lines = new List<string>();
+        int n = Context.Host.World.ReadOnlyRecordPaths.Count;
+        if (n > 0) lines.Add(MigrationTexts.ReadOnlyFolders(n));
+        if (R.RecordStartup.WriteBlocked is { } blocked) lines.Add(blocked);
+        else if (R.RecordStartup.LegacyConflict && RecordFolderRules.Same(Context.Host.World.CurrentRecordFolder, Context.Host.World.DefaultRecordFolder)) lines.Add(MigrationTexts.LegacyConflict(R.RecordStartup.LegacyReset));
+        if (migrationNote is not null) lines.Add(migrationNote);
+        else if (MigrationTexts.SettingsStatus(R.Migration) is { } st) lines.Add(st);
+        legacyText.Text = string.Join(" ", lines);
+        legacyText.Visibility = lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        migrationRetry.Visibility = MigrationTexts.CanRetry(R.Migration) && migrationNote is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>[다시 시도] (A1-7): 상태를 pending으로 두고 재시작을 안내한다 (실행 중인 설정 저장소가 파일을 덮지 않게 지금은 하지 않는다).</summary>
+    private void RetryMigration()
+    {
+        bool ok = R.Migration is not null && NetPulse.Design.Settings.LegacyMigration.RequestRetry(Context.Options.UserData);
+        migrationNote = ok ? MigrationTexts.RetryRequested : MigrationTexts.RetryFailed;
+        RenderLegacy();
         Context.QueueDiag();
     }
 
@@ -434,6 +551,7 @@ public sealed class SettingsScreen : Screen
             "errors" => "고칠 칸이 있습니다.",
             _ => "진행 중인 진단은 시작할 때의 값으로 끝까지 진행합니다.",
         };
+        AutomationProperties.SetName(diagStatus, diagStatus.Text);   // Fonts.Wrapped는 처음 글로 이름을 정해 둔다 (G4 M13 8라운드)
         diagStatus.Foreground = diagState is "errors" or "failed" ? Ui.Brushes.Bad : diagState == "notPersisted" ? Ui.Brushes.Warn : Ui.Brushes.Muted;
         Context.QueueDiag();
     }
@@ -483,6 +601,9 @@ public sealed class SettingsScreen : Screen
     public override object? Diag() => new
     {
         persist = Store.CanPersist,
+        // 글자 크기 (M13 설계 D): 저장된 값, 이번 실행 배율, 본문 크기, 안내 (UI 시험이 다시 시작 안내와 배율을 본다)
+        text = new { saved = TextSizes.Key(Ui.Effects.Settings.TextSize), scale = Typography.Scale, body = Typography.Body.Size, note = textSizeNote.Text },
+        legacy = new { readOnly = Context.Host.World.ReadOnlyRecordPaths.Count, migration = R.Migration?.State, retryVisible = migrationRetry.Visibility == Visibility.Visible, note = migrationNote },
         records = new
         {
             state = state.ToString(),

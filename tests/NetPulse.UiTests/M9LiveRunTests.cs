@@ -26,14 +26,14 @@ public sealed class M9LiveRunTests
         return output;
     }
 
-    /// <summary>작업 표시줄 알림 영역에서 이 앱의 실제 아이콘 (이름이 NetPulse로 시작하는 단추). 없으면 null.</summary>
+    /// <summary>작업 표시줄 알림 영역에서 이 앱의 실제 아이콘 (이름이 앱 이름으로 시작하는 단추). 없으면 null.</summary>
     private static AutomationElement? FindTrayIcon()
     {
         var taskbar = AutomationElement.RootElement.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ClassNameProperty, "Shell_TrayWnd"));
         if (taskbar is null) return null;
         foreach (AutomationElement e in taskbar.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
         {
-            try { if (e.Current.Name.StartsWith("NetPulse", StringComparison.Ordinal)) return e; }
+            try { if (e.Current.Name.StartsWith(NetPulse.Core.Product.Name, StringComparison.Ordinal)) return e; }
             catch (ElementNotAvailableException) { }
         }
         return null;

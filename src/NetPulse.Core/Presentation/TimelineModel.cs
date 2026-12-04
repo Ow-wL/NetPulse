@@ -295,7 +295,7 @@ public static class TimelineModel
         return false;
     }
 
-    /// <summary>화면 읽기용 요약 ("최근 2분: 외부 응답 없음 1번(약 7~9초), 증상 표시 1개, 관측 공백 없음").</summary>
+    /// <summary>화면 읽기용 요약 ("최근 2분: 외부 응답 없음 1번(약 7~9초), 렉 순간 표시 1개, 관측 공백 없음").</summary>
     public static string Summarize(string windowLabel, IReadOnlyList<TimelineBand> bands, int marks, IReadOnlyList<LinkDownView> downs)
     {
         var ext = bands.Where(b => b.Kind == BandKind.ExternalNone).ToArray();
@@ -311,7 +311,7 @@ public static class TimelineModel
         int partial = bands.Count(b => b.Kind == BandKind.PartialNone);
         if (partial > 0) parts.Add($"일부 응답 없음 {partial}번");
         if (downs.Count > 0) parts.Add($"링크 끊김 관측 {downs.Count}번" + (downs.Any(d => d.Ongoing) ? " · 이어지는 중" : ""));
-        parts.Add(marks == 0 ? "증상 표시 없음" : $"증상 표시 {marks}개");
+        parts.Add(marks == 0 ? "렉 순간 표시 없음" : $"렉 순간 표시 {marks}개");
         int gapCount = bands.Count(b => b.Kind == BandKind.Gap);
         parts.Add(gapCount == 0 ? "관측 공백 없음" : $"관측 공백 {gapCount}번");
         return windowLabel + ": " + string.Join(", ", parts);
